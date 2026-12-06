@@ -1,0 +1,1386 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#191919">
+  <title>ServiceWatch — мониторинг сервисов</title>
+  <link rel="icon" href="/static/servicewatch.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/servicewatch.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #191919;
+      --surface: #202020;
+      --surface-raised: #252525;
+      --surface-soft: #1d1d1d;
+      --line: #383838;
+      --line-soft: #303030;
+      --text: #f2f2f2;
+      --muted: #a4a4a4;
+      --blue: #82b4ff;
+      --green: #54d6a5;
+      --red: #ff8291;
+      --yellow: #f5ca75;
+      --button: #fff;
+      --button-text: #171717;
+      --radius: 16px;
+      --shadow: 0 18px 55px rgba(0,0,0,.32);
+    }
+    * { box-sizing: border-box; }
+    html { min-width: 320px; background: var(--bg); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      letter-spacing: .005em;
+    }
+    button, input, select, textarea { font: inherit; }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 9px 14px;
+      border: 1px solid rgba(255,255,255,.92);
+      border-radius: 10px;
+      background: var(--button);
+      color: var(--button-text);
+      font-weight: 720;
+      cursor: pointer;
+      transition: transform .16s ease, box-shadow .16s ease, opacity .16s ease;
+      white-space: nowrap;
+    }
+    button:hover { transform: translateY(-1px); box-shadow: 0 5px 16px rgba(255,255,255,.09); }
+    button:active { transform: translateY(0); }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--blue); outline-offset: 3px;
+    }
+    button:disabled { opacity: .5; cursor: wait; transform: none; }
+    .icon-button { min-width: 36px; min-height: 36px; width: 36px; height: 36px; padding: 0; border-radius: 10px; font-size: 17px; }
+    .app-header {
+      position: sticky; top: 0; z-index: 4;
+      height: 76px;
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 0 max(22px, calc((100vw - 1260px) / 2));
+      background: rgba(25,25,25,.94);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(16px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand img { width: 42px; height: 42px; object-fit: contain; flex: 0 0 auto; }
+    .brand-name { font-size: 19px; line-height: 1.1; font-weight: 820; letter-spacing: -.035em; }
+    .brand-name span { color: var(--blue); }
+    .brand-caption { margin-top: 5px; color: var(--muted); font-size: 10px; letter-spacing: .13em; text-transform: uppercase; }
+    .header-tools { display: flex; align-items: center; gap: 10px; }
+    .language-select { width: auto; min-width: 142px; min-height: 38px; padding: 7px 30px 7px 11px; border-radius: 999px; font-size: 11px; }
+    .connection-state { display: inline-flex; align-items: center; gap: 8px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .connection-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 4px rgba(245,202,117,.1); }
+    .connection-state.online .connection-dot { background: var(--green); box-shadow: 0 0 0 4px rgba(84,214,165,.1); }
+    .connection-state.offline .connection-dot { background: var(--red); box-shadow: 0 0 0 4px rgba(255,130,145,.1); }
+    .page { width: min(1260px, 100%); margin: 0 auto; padding: 34px 22px 24px; }
+    .dashboard-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .dashboard-widget { position: relative; min-width: 0; grid-column: span var(--widget-span, 12); height: var(--widget-height, auto); }
+    body.customization-mode .dashboard-widget { cursor: grab; outline: 1px dashed rgba(130,180,255,.34); outline-offset: 3px; }
+    body.customization-mode .dashboard-widget:active { cursor: grabbing; }
+    .dashboard-widget.dragging { opacity: .52; pointer-events: none; }
+    .dashboard-widget.drop-before { box-shadow: inset 0 3px var(--blue); }
+    .dashboard-widget.drop-after { box-shadow: inset 0 -3px var(--blue); }
+    .widget-resize-handle { display:none; position:absolute; right:3px; bottom:3px; z-index:5; width:20px; height:20px; border:0; border-radius:6px; background:rgba(255,255,255,.94); cursor:nwse-resize; touch-action:none; }
+    .widget-resize-handle::before { content:''; position:absolute; right:5px; bottom:5px; width:8px; height:8px; border-right:2px solid #222; border-bottom:2px solid #222; }
+    body.customization-mode .widget-resize-handle { display:block; }
+    body.customization-mode .dashboard-widget { overflow:auto; }
+    .customization-toolbar { display:none; width:100%; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; margin-top:14px; padding:11px 13px; background:var(--surface); border:1px solid var(--line); border-radius:13px; }
+    .customization-toolbar.open { display:flex; }
+    .customization-toolbar[hidden] { display:none !important; }
+    .customization-toolbar label { display:flex; align-items:center; gap:8px; margin:0; color:var(--muted); font-size:11px; }
+    .customization-hint { margin-right:auto; color:var(--muted); font-size:10px; }
+    .customization-toolbar input[type=color] { width:42px; height:34px; min-height:34px; padding:3px; cursor:pointer; }
+    .customize-toggle[aria-pressed=true] { box-shadow:0 0 0 3px rgba(130,180,255,.22); }
+    .filter-tabs { margin: -2px 0 13px; }
+    .service-actions { display:flex; justify-content:flex-end; align-items:center; flex-wrap:nowrap; gap:5px; }
+    .service-actions .icon-button { min-width:30px; width:30px; height:30px; min-height:30px; border-radius:8px; font-size:14px; }
+    .actions-cell { width:1%; white-space:nowrap; }
+    .dashboard-widget button, .dashboard-widget select, .dashboard-widget summary { cursor: pointer; }
+    .dashboard-widget input, .dashboard-widget textarea { cursor: text; }
+    .dashboard-widget .service-row { cursor: pointer; }
+    body.dashboard-dragging, body.dashboard-dragging * { user-select: none !important; cursor: grabbing !important; }
+    .page-heading { display:block; margin-bottom:27px; }
+    .heading-topline { display:flex; align-items:center; justify-content:space-between; gap:26px; }
+    .heading-title { min-width:0; }
+    .eyebrow { margin-bottom:5px; color:var(--blue); font-size:10px; font-weight:750; letter-spacing:.15em; text-transform:uppercase; }
+    h1 { margin:0; font-size:clamp(27px,3vw,34px); line-height:1.12; letter-spacing:-.045em; font-weight:820; }
+    .intro { max-width:660px; margin:11px 0 0; color:var(--muted); font-size:13px; line-height:1.6; }
+    .heading-actions { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; flex-wrap:nowrap; gap:8px; padding:6px; background:linear-gradient(180deg,var(--surface-raised),var(--surface)); border:1px solid var(--line); border-radius:15px; box-shadow:0 10px 26px rgba(0,0,0,.16); }
+    .heading-actions button { min-height:43px; padding:10px 15px; border-radius:10px; font-size:12px; }
+    .sort-select { width: 166px; min-height: 38px; padding: 7px 28px 7px 10px; font-size: 11px; }
+    .service-title-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+    .service-title-wrap { min-width: 0; }
+    .service-drag { display: none; flex: 0 0 17px; padding-top: 1px; color: #aaa; cursor: grab; font-size: 15px; line-height: 1.2; user-select: none; }
+    .service-drag:active { cursor: grabbing; }
+    .service-row .service-drag[draggable="true"] { display: inline-block; }
+    .service-row.service-dragging { opacity: .45; }
+    .service-row.service-drop-target { box-shadow: inset 0 2px var(--blue); }
+    .button-symbol { font-size: 17px; line-height: 1; font-weight: 500; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 13px; margin-bottom: 0; }
+    .metric-card, .panel {
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 26px rgba(0,0,0,.12);
+    }
+    .metric-card { position: relative; overflow: hidden; min-height: 132px; padding: 17px 18px 15px; }
+    .metric-card::after { content: ""; position: absolute; right: -24px; top: -34px; width: 104px; height: 104px; border: 1px solid rgba(255,255,255,.045); border-radius: 50%; }
+    .metric-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .metric-value { margin-top: 8px; font-size: 31px; font-weight: 780; letter-spacing: -.045em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .metric-note { margin-top: 8px; color: #888; font-size: 11px; }
+    .metric-value.good { color: var(--green); }
+    .metric-value.bad { color: var(--red); }
+    .content-grid { display: grid; grid-template-columns: minmax(0,1.08fr) minmax(0,.92fr); gap: 16px; align-items: start; }
+    .panel { padding: 19px; }
+    .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .panel-title { margin: 0; font-size: 15px; font-weight: 760; letter-spacing: -.015em; }
+    .panel-description { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .search-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .sort-wrap { flex: 0 0 auto; width: 166px; }
+    .search-wrap { position: relative; flex: 1 1 170px; min-width: 0; }
+    .search-wrap .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #8d8d8d; font-size: 14px; pointer-events: none; }
+    input, select, textarea {
+      width: 100%; min-width: 0; min-height: 42px;
+      padding: 10px 12px;
+      background: #171717;
+      border: 1px solid #444;
+      border-radius: 10px;
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    input::placeholder, textarea::placeholder { color: #737373; }
+    input:focus, select:focus, textarea:focus { border-color: #7aaeff; box-shadow: 0 0 0 3px rgba(130,180,255,.1); }
+    .search-wrap input { padding-left: 35px; }
+    select { color-scheme: dark; }
+    textarea { min-height: 82px; resize: vertical; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tabs button { min-height: 34px; padding: 6px 11px; border-radius: 9px; font-size: 11px; }
+    .tabs button[aria-pressed="true"] { box-shadow: 0 0 0 2px rgba(255,255,255,.26); }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { padding: 10px 8px; border-bottom: 1px solid var(--line); color: #919191; font-size: 9px; font-weight: 750; letter-spacing: .1em; white-space: nowrap; }
+    td { padding: 13px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .service-row { cursor: pointer; transition: background .15s ease; }
+    .service-row:hover { background: rgba(255,255,255,.035); }
+    .service-row.selected { background: rgba(130,180,255,.075); box-shadow: inset 3px 0 var(--blue); }
+    .service-name { max-width: 240px; overflow: hidden; color: #f3f3f3; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .service-address { max-width: 255px; margin-top: 3px; overflow: hidden; color: #8d8d8d; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 9px; font-weight: 800; letter-spacing: .035em; white-space: nowrap; }
+    .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .status.UP { color: var(--green); background: rgba(84,214,165,.09); border-color: rgba(84,214,165,.16); }
+    .status.DOWN { color: var(--red); background: rgba(255,130,145,.09); border-color: rgba(255,130,145,.16); }
+    .status.SLOW { color: var(--yellow); background: rgba(245,202,117,.09); border-color: rgba(245,202,117,.16); }
+    .status.UNKNOWN { color: #b0b0b0; background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.08); }
+    .number-cell { color: #dedede; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .empty-state { padding: 30px 16px; color: var(--muted); text-align: center; }
+    .empty-icon { display: grid; place-items: center; width: 42px; height: 42px; margin: 0 auto 10px; border: 1px solid var(--line); border-radius: 13px; color: var(--blue); font-size: 18px; }
+    .empty-state b { display: block; margin-bottom: 4px; color: #dedede; font-size: 12px; }
+    .empty-state span { display: block; max-width: 280px; margin: 0 auto; font-size: 11px; }
+    .chart-meta { color: var(--muted); font-size: 10px; text-align: right; }
+    .chart-box { position: relative; height: 218px; min-width: 0; margin-top: 3px; }
+    .chart-box canvas { display: block; width: 100%; height: 100%; }
+    .history-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 14px; padding: 10px 0 8px; border-top: 1px solid var(--line); color: #a8a8a8; font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+    .history-list { max-height: 210px; overflow: auto; }
+    .history-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line-soft); font-size: 11px; }
+    .history-row:last-child { border-bottom: 0; }
+    .history-date { min-width: 0; color: #b7b7b7; font-variant-numeric: tabular-nums; }
+    .history-value { color: #d3d3d3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .diagnostics { margin-top: 17px; padding: 14px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 13px; }
+    .diagnostics-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 10px; }
+    .diagnostics-heading b { font-size: 12px; }
+    .diagnostics-heading span { color: var(--muted); font-size: 10px; }
+    .diagnostic-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+    .diagnostic-item { min-width: 0; padding: 9px 10px; background: #242424; border: 1px solid #333; border-radius: 9px; }
+    .diagnostic-item b { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+    .diagnostic-item small { display: block; margin-top: 4px; overflow-wrap: anywhere; color: #999; font-size: 10px; line-height: 1.4; }
+    .diagnostic-item .ok { color: var(--green); }
+    .diagnostic-item .fail { color: var(--red); }
+    .diagnostic-placeholder { color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .footer { padding: 22px 4px 4px; color: #777; font-size: 10px; text-align: center; }
+    .modal { display: none; position: fixed; inset: 0; z-index: 10; align-items: center; justify-content: center; padding: 18px; background: rgba(0,0,0,.72); backdrop-filter: blur(7px); }
+    .modal.open { display: flex; }
+    .dialog { width: min(540px,100%); max-height: min(90vh,850px); overflow-y: auto; padding: 23px; background: #222; border: 1px solid #484848; border-radius: 18px; box-shadow: var(--shadow); }
+    .dialog.narrow { width: min(430px,100%); }
+    .dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 19px; }
+    .dialog h2 { margin: 0; font-size: 19px; letter-spacing: -.025em; }
+    .dialog-intro { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+    .dialog .close-button { min-width: 32px; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 9px; font-size: 17px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 13px; }
+    .field { min-width: 0; margin-bottom: 13px; }
+    .field.full { grid-column: 1 / -1; }
+    label { display: block; margin-bottom: 6px; color: #c3c3c3; font-size: 11px; font-weight: 650; }
+    .field-hint { margin: 5px 0 0; color: #888; font-size: 10px; line-height: 1.5; }
+    .field-hint strong { color: #bdbdbd; font-weight: 650; }
+    .checkline { display: flex; align-items: center; gap: 9px; color: #c4c4c4; font-size: 11px; }
+    .checkline input { width: 16px; height: 16px; min-height: 16px; margin: 0; accent-color: var(--blue); }
+    .form-note { margin: 2px 0 14px; padding: 10px 12px; background: rgba(130,180,255,.07); border: 1px solid rgba(130,180,255,.15); border-radius: 10px; color: #b4c9e6; font-size: 10px; line-height: 1.55; }
+    .form-error { display: none; margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(255,130,145,.27); border-radius: 9px; background: rgba(255,130,145,.08); color: #ffabb4; font-size: 11px; }
+    .form-error.visible { display: block; }
+    .form-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 7px; margin-top: 5px; border-top: 1px solid var(--line); }
+    .form-actions button { min-width: 105px; }
+    .form-actions .cancel-button { min-width: 88px; }
+    .toast-region { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: grid; gap: 9px; width: min(380px,calc(100vw - 32px)); pointer-events: none; }
+    .toast { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; background: #292929; border: 1px solid #4a4a4a; border-radius: 12px; box-shadow: var(--shadow); color: #eee; font-size: 11px; animation: toast-in .18s ease-out; }
+    .toast-icon { display: grid; place-items: center; width: 19px; height: 19px; flex: 0 0 19px; border-radius: 50%; background: rgba(255,255,255,.1); font-weight: 800; }
+    .toast.success .toast-icon { color: var(--green); }
+    .toast.error .toast-icon { color: var(--red); }
+    .toast.info .toast-icon { color: var(--blue); }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+    @media (max-width: 980px) {
+      .dashboard-widget { grid-column: span 12 !important; height: auto !important; }
+      .widget-resize-handle { display:none !important; }
+      .metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+      .heading-topline { align-items:flex-start; flex-wrap:wrap; }
+      .heading-actions { width:100%; justify-content:flex-start; flex-wrap:wrap; }
+    }
+    @media (max-width: 620px) {
+      .app-header { height: 68px; padding: 0 14px; }
+      .brand img { width: 36px; height: 36px; }
+      .brand-name { font-size: 17px; }
+      .brand-caption { font-size: 8px; }
+      .header-tools { gap: 6px; }
+      .language-select { min-width: 108px; width: 108px; padding-left: 8px; font-size: 10px; }
+      .connection-state { padding: 6px 8px; font-size: 10px; }
+      .page { padding: 25px 13px 18px; }
+      .page-heading { margin-bottom:19px; }
+      .heading-topline { flex-direction:column; align-items:stretch; gap:13px; }
+      .heading-actions { width:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:7px; padding:6px; }
+      .heading-actions button { width:100%; min-width:0; min-height:42px; padding:9px 10px; }
+      .intro { margin-top:9px; }
+      .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+      .metric-card { min-height: 116px; padding: 13px; }
+      .metric-value { font-size: 27px; }
+      .panel { padding: 14px; }
+      .search-row { flex-direction: column; align-items: stretch; }
+      .search-wrap, .sort-wrap { flex-basis: auto; width: 100%; }
+      .service-actions { gap:3px; }
+      .service-actions .icon-button { min-width:28px; width:28px; height:28px; min-height:28px; }
+      .customization-toolbar { justify-content:flex-start; }
+      .sort-select { width: 100%; }
+      .tabs { justify-content: flex-start; }
+      th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4) { display: none; }
+      .service-name, .service-address { max-width: 175px; }
+      .diagnostic-grid { grid-template-columns: minmax(0,1fr); }
+      .dialog { padding: 18px; }
+    }
+    @media (max-width: 390px) {
+      .connection-state { max-width: 123px; overflow: hidden; text-overflow: ellipsis; }
+      .metric-label { font-size: 10px; }
+      .metric-note { font-size: 10px; }
+      .form-grid { grid-template-columns: minmax(0,1fr); }
+      .field.full { grid-column: auto; }
+      .history-row { grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+      .history-row .history-status { grid-column: 2; grid-row: 1 / span 2; }
+      .history-row .history-value { grid-column: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <img src="/static/servicewatch.png" alt="ServiceWatch" width="42" height="42" onerror="this.onerror=null;this.src='/static/servicewatch.ico'">
+      <div>
+        <div class="brand-name">Service<span>Watch</span></div>
+        <div class="brand-caption" data-i18n="brandCaption">Мониторинг инфраструктуры</div>
+      </div>
+    </div>
+    <div class="header-tools">
+      <select class="language-select" id="languageSelect" aria-label="Language">
+        <option value="en">English</option>
+        <option value="ru">Русский</option>
+        <option value="uk">Українська</option>
+      </select>
+      <div class="connection-state" id="poll" role="status" aria-live="polite">
+        <span class="connection-dot"></span><span id="connectionText">Подключение…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="dashboard-grid" id="dashboardGrid">
+    <section class="page-heading dashboard-widget" data-widget="heading" data-span="12">
+      <div class="heading-topline">
+        <div class="heading-title">
+          <div class="eyebrow" data-i18n="eyebrow">Панель мониторинга</div>
+          <h1 data-i18n="mainTitle">Обзор системы</h1>
+        </div>
+        <div class="heading-actions" aria-label="Действия панели управления">
+          <button type="button" onclick="openSettings()"><span class="button-symbol">⚙</span><span data-i18n="settingsButton">Настройки</span></button>
+          <button type="button" id="customizeToggle" class="customize-toggle" aria-pressed="false"><span class="button-symbol">✥</span><span id="customizeToggleLabel" data-i18n="customizeButton">Настроить интерфейс</span></button>
+          <button type="button" onclick="openModal()"><span class="button-symbol">＋</span><span data-i18n="addServiceButton">Добавить сервис</span></button>
+        </div>
+      </div>
+      <p class="intro" data-i18n="intro">Состояние ваших сайтов, API и DNS в одном месте. Проверки выполняются автоматически по заданному интервалу.</p>
+      <div class="customization-toolbar" id="customizationToolbar" hidden>
+        <span class="customization-hint" data-i18n="customizationHint">Перемещайте панели мышью; размер меняйте за уголок справа снизу.</span>
+        <label for="dashboardBgColor"><span data-i18n="backgroundLabel">Цвет фона</span><input type="color" id="dashboardBgColor" value="#191919"></label>
+        <button type="button" id="resetLayoutButton" data-i18n="resetLayoutButton">Сбросить расположение</button>
+      </div>
+    </section>
+
+    <section class="metrics dashboard-widget" data-widget="metrics" data-span="12" aria-label="Сводка мониторинга" data-i18n-aria="metricSummaryAria">
+      <article class="metric-card">
+        <div class="metric-label" data-i18n="metricTotal">Всего сервисов</div>
+        <div class="metric-value" id="total">0</div>
+        <div class="metric-note" data-i18n="metricTotalNote">Добавлено в мониторинг</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label" data-i18n="metricUp">Работают нормально</div>
+        <div class="metric-value good" id="up">0</div>
+        <div class="metric-note" data-i18n="metricUpNote">Последняя проверка успешна</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label" data-i18n="metricIssues">Требуют внимания</div>
+        <div class="metric-value bad" id="issues">0</div>
+        <div class="metric-note" data-i18n="metricIssuesNote">Недоступные или медленные</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label" data-i18n="metricAvg">Средний отклик</div>
+        <div class="metric-value" id="avg">—</div>
+        <div class="metric-note" data-i18n="metricAvgNote">За последние 24 часа</div>
+      </article>
+    </section>
+
+    <div class="dashboard-widget" data-widget="services" data-span="7">
+      <section class="panel" aria-labelledby="servicesTitle">
+        <div class="panel-heading">
+          <div>
+            <h2 class="panel-title" id="servicesTitle" data-i18n="servicesTitle">Мониторируемые сервисы</h2>
+            <p class="panel-description" data-i18n="servicesDescription">Выберите строку, чтобы посмотреть историю и диагностику</p>
+          </div>
+        </div>
+        <div class="search-row">
+          <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input id="serviceSearch" type="search" placeholder="Найти сервис…" aria-label="Поиск по сервисам" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchAria">
+          </div>
+          <div class="sort-wrap">
+            <select class="sort-select" id="serviceSort" aria-label="Сортировка сервисов" data-i18n-aria="sortAria">
+              <option value="manual" data-i18n="sortManual">Пользовательский порядок</option>
+              <option value="name" data-i18n="sortName">Название: A–Z</option>
+              <option value="status" data-i18n="sortStatus">По состоянию</option>
+              <option value="response" data-i18n="sortResponse">По времени отклика</option>
+            </select>
+          </div>
+        </div>
+        <div class="tabs filter-tabs" role="group" aria-label="Фильтр по типу" data-i18n-aria="typeFilterAria">
+          <button type="button" class="tab" data-filter="all" aria-pressed="true" data-i18n="filterAll">Все</button>
+          <button type="button" class="tab" data-filter="url" aria-pressed="false" data-i18n="filterUrl">URL</button>
+          <button type="button" class="tab" data-filter="dns" aria-pressed="false" data-i18n="filterDns">DNS</button>
+          <button type="button" class="tab" data-filter="api" aria-pressed="false" data-i18n="filterApi">API</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th data-i18n="thService">СЕРВИС</th><th data-i18n="thStatus">СОСТОЯНИЕ</th><th data-i18n="thResponse">ОТКЛИК</th><th data-i18n="thSsl">SSL</th><th aria-label="Действия" data-i18n-aria="actionsAria"></th></tr></thead>
+            <tbody id="targets">
+              <tr><td colspan="5"><div class="empty-state"><div class="empty-icon">◈</div><b>Пока нет сервисов</b><span>Добавьте сайт, API или DNS-сервер — ServiceWatch начнёт следить за его доступностью</span></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="dashboard-widget" data-widget="history" data-span="5">
+      <section class="panel" aria-labelledby="chartTitle">
+        <div class="panel-heading">
+          <div>
+            <h2 class="panel-title" id="chartTitle" data-i18n="historyTitle">История проверок</h2>
+            <p class="panel-description" id="hint" data-i18n="historyHint">Выберите сервис в списке слева</p>
+          </div>
+          <div class="chart-meta" id="historyCount"></div>
+        </div>
+        <div class="chart-box"><canvas id="chart" aria-label="График времени отклика" data-i18n-aria="chartAria" role="img"></canvas></div>
+        <div class="history-head"><span data-i18n="historyLast">ПОСЛЕДНИЕ ПРОВЕРКИ</span><span data-i18n="historyStatusResponse">СТАТУС · ОТКЛИК</span></div>
+        <div class="history-list" id="historyList">
+          <div class="diagnostic-placeholder">История появится после выбора сервиса. На графике будет отображаться время ответа в миллисекундах.</div>
+        </div>
+        <div class="diagnostics" id="diagnostics">
+          <div class="diagnostics-heading"><b data-i18n="diagnosticsTitle">Диагностика соединения</b><span data-i18n="diagnosticsSubtitle">Подробности проверки</span></div>
+          <div class="diagnostic-placeholder">Выберите сервис, чтобы увидеть этапы соединения и причину возможной ошибки</div>
+        </div>
+      </section>
+    </div>
+    </div>
+
+    <footer class="footer">ServiceWatch <span aria-hidden="true">·</span> <span data-i18n="autoCheckEvery">Автопроверка каждые</span> <b id="interval">15</b> <span data-i18n="seconds">сек.</span> <span aria-hidden="true">·</span> <span data-i18n="localData">Данные хранятся локально</span></footer>
+  </main>
+
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+    <div class="dialog">
+      <div class="dialog-header">
+        <div><h2 id="addTitle" data-i18n="addTitle">Добавить сервис</h2><p class="dialog-intro" data-i18n="addIntro">Укажите адрес и параметры контроля доступности</p></div>
+        <button type="button" class="close-button" aria-label="Закрыть" data-i18n-aria="closeAria" onclick="closeModal()">×</button>
+      </div>
+      <form id="form" novalidate>
+        <div class="field"><label for="name" data-i18n="serviceNameLabel">Название сервиса</label><input id="name" required maxlength="80" placeholder="Например, Главный сайт" data-i18n-placeholder="serviceNamePlaceholder"></div>
+        <div class="field"><label for="checkType" data-i18n="checkTypeLabel">Тип проверки</label><select id="checkType"><option value="url" data-i18n="typeWebsite">Веб-сайт (URL)</option><option value="dns" data-i18n="typeDns">DNS-сервер</option><option value="api" data-i18n="typeApi">API с Bearer-ключом</option></select></div>
+        <div class="field"><label id="addressLabel" for="url" data-i18n="websiteAddressLabel">Адрес сайта</label><input id="url" required placeholder="https://example.com" autocomplete="url"><p class="field-hint" id="addressHint" data-i18n="websiteAddressHint">Полный адрес сайта с http:// или https://</p></div>
+        <div class="field" id="apiProviderWrap" hidden><label for="apiProvider">AI/API-провайдер</label><select id="apiProvider">
+          <option value="grok">Grok (xAI)</option><option value="openai">OpenAI</option><option value="anthropic">Claude (Anthropic)</option><option value="gemini">Google Gemini</option><option value="deepseek">DeepSeek</option><option value="groq">Groq</option><option value="mistral">Mistral</option><option value="cohere">Cohere</option><option value="together">Together AI</option><option value="cerebras">Cerebras</option><option value="nvidia">NVIDIA NIM</option><option value="moonshot">Moonshot AI (Kimi)</option><option value="qwen">Qwen (Alibaba)</option><option value="openrouter">OpenRouter</option><option value="huggingface">Hugging Face</option><option value="ollama">Ollama (локально)</option><option value="custom">Свой OpenAI-compatible API</option>
+        </select><p class="field-hint">Выберите провайдера — адрес проверки подставится автоматически. Запрос проверяет ключ без генерации текста.</p></div>
+        <div class="field" id="apiKeyWrap" hidden><label for="apiKey" data-i18n="apiKeyLabel">API Key</label><input id="apiKey" type="password" autocomplete="off" placeholder="Вставьте секретный ключ" data-i18n-placeholder="apiKeyPlaceholder"><label class="checkline"><input id="showApiKey" type="checkbox"><span data-i18n="showKey">Показать ключ</span></label><p class="field-hint" data-i18n="apiKeyHint">Ключ будет передан в заголовке Authorization и сохранён локально.</p></div>
+        <div class="field" id="dnsQueryWrap" hidden><label for="dnsQuery" data-i18n="dnsQueryLabel">Домен для DNS-запроса</label><input id="dnsQuery" maxlength="253" placeholder="example.com"><p class="field-hint" data-i18n="dnsQueryHint">Проверяем, может ли указанный DNS-сервер разрешить это доменное имя.</p></div>
+        <div class="field" id="dnsHttpsWrap" hidden><label for="dnsHttps" data-i18n="dnsModeLabel">Режим DNS</label><select id="dnsHttps"><option value="0" data-i18n="dnsUdp">Обычный DNS · UDP/53</option><option value="1" data-i18n="dnsDoh">DNS-over-HTTPS · DoH</option></select><p class="field-hint" data-i18n="dnsDohHint">Для DoH укажите HTTPS-адрес резолвера вместо IP-адреса.</p></div>
+        <div class="form-grid">
+          <div class="field"><label for="targetCheckInterval" data-i18n="intervalLabel">Интервал проверок, сек.</label><input id="targetCheckInterval" type="number" min="5" max="3600" placeholder="Общий интервал" data-i18n-placeholder="globalIntervalPlaceholder"><p class="field-hint" data-i18n="globalIntervalHint">Пусто — использовать общий интервал.</p></div>
+          <div class="field"><label for="targetAlertMinutes" data-i18n="alertAfterLabel">Уведомлять после, мин.</label><input id="targetAlertMinutes" type="number" min="1" max="1440" placeholder="5"><p class="field-hint" data-i18n="outageThresholdHint">Порог длительного сбоя.</p></div>
+        </div>
+        <div class="form-error" id="addError" role="alert"></div>
+        <div class="form-actions"><button type="button" class="cancel-button" onclick="closeModal()" data-i18n="cancel">Отмена</button><button type="submit" data-i18n="addServiceButton">Добавить сервис</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="dialog">
+      <div class="dialog-header">
+        <div><h2 id="settingsTitle" data-i18n="settingsTitle">Настройки мониторинга</h2><p class="dialog-intro" data-i18n="settingsIntro">Общие параметры и уведомления Telegram</p></div>
+        <button type="button" class="close-button" aria-label="Закрыть" data-i18n-aria="closeAria" onclick="closeSettings()">×</button>
+      </div>
+      <form id="settingsForm" novalidate>
+        <div class="form-grid">
+          <div class="field"><label for="setInterval" data-i18n="intervalLabel">Интервал проверок, сек.</label><input id="setInterval" type="number" min="5" max="3600" required><p class="field-hint" data-i18n="checkFrequencyHint">Как часто проверять каждый сервис.</p></div>
+          <div class="field"><label for="setTimeout" data-i18n="timeoutLabel">Тайм-аут, сек.</label><input id="setTimeout" type="number" min="1" max="60" step=".5" required><p class="field-hint" data-i18n="timeoutHint">Максимальное ожидание ответа.</p></div>
+          <div class="field"><label for="setSlow" data-i18n="slowThresholdLabel">Порог «медленно», мс</label><input id="setSlow" type="number" min="100" max="60000" required><p class="field-hint" data-i18n="slowThresholdHint">Ответ дольше этого значения — SLOW.</p></div>
+          <div class="field"><label for="setConcurrency" data-i18n="concurrencyLabel">Одновременные проверки</label><input id="setConcurrency" type="number" min="1" max="300" required><p class="field-hint" data-i18n="concurrencyHint">Число параллельных запросов.</p></div>
+          <div class="field full"><label for="alertAfter" data-i18n="alertAfterFailureLabel">Уведомлять после сбоя, мин.</label><input id="alertAfter" type="number" min="1" max="1440"><p class="field-hint" data-i18n="alertAfterFailureHint">Одно уведомление отправляется после непрерывной недоступности в течение заданного времени.</p></div>
+        </div>
+        <div class="form-note" data-i18n="telegramNote">Параметры ниже нужны только для Telegram. Для обычного мониторинга заполнять их не требуется.</div>
+        <div class="field"><label for="tgToken" data-i18n="telegramTokenLabel">Telegram Bot Token</label><input id="tgToken" type="password" autocomplete="off" placeholder="Токен от @BotFather" data-i18n-placeholder="telegramTokenPlaceholder"><p class="field-hint" data-i18n="telegramTokenHint">Оставьте поле пустым, чтобы не менять сохранённый токен.</p></div>
+        <div class="field"><label for="tgUsernames" data-i18n="telegramRecipientsLabel">Получатели Telegram</label><textarea id="tgUsernames" rows="2" placeholder="@username1, @username2"></textarea><p class="field-hint" data-i18n="telegramRecipientsHint">Укажите один или несколько @username через запятую. Каждый получатель должен открыть бота и нажать Start (/start).</p></div>
+        <div class="form-grid">
+          <div class="field"><label for="tgEnabled" data-i18n="telegramNotificationsLabel">Уведомления Telegram</label><select id="tgEnabled"><option value="0" data-i18n="disabled">Выключены</option><option value="1" data-i18n="enabled">Включены</option></select></div>
+          <div class="field"><label for="notifyRecovery" data-i18n="notifyRecoveryLabel">Сообщать о восстановлении</label><select id="notifyRecovery"><option value="1" data-i18n="yes">Да</option><option value="0" data-i18n="no">Нет</option></select></div>
+        </div>
+        <div class="form-note" id="tgLinkStatus" data-i18n="telegramLinkHelp">Для подключения укажите токен и @username, сохраните настройки, затем откройте бота и отправьте /start.</div>
+        <div class="form-error" id="settingsError" role="alert"></div>
+        <div class="form-actions"><button type="button" class="cancel-button" onclick="closeSettings()" data-i18n="cancel">Отмена</button><button type="submit" data-i18n="saveSettings">Сохранить настройки</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="targetSettingsModal" role="dialog" aria-modal="true" aria-labelledby="targetSettingsTitle">
+    <div class="dialog narrow">
+      <div class="dialog-header">
+        <div><h2 id="targetSettingsTitle" data-i18n="targetSettingsTitle">Настройки сервиса</h2><p class="dialog-intro" data-i18n="targetSettingsIntro">Индивидуальные параметры имеют приоритет над общими.</p></div>
+        <button type="button" class="close-button" aria-label="Закрыть" data-i18n-aria="closeAria" onclick="closeTargetSettings()">×</button>
+      </div>
+      <form id="targetSettingsForm" novalidate>
+        <input id="targetSettingsId" type="hidden">
+        <div class="field"><label for="targetInterval" data-i18n="intervalLabel">Интервал проверок, сек.</label><input id="targetInterval" type="number" min="5" max="3600" placeholder="Общий интервал" data-i18n-placeholder="globalIntervalPlaceholder"><p class="field-hint" data-i18n="globalIntervalHint">Оставьте пустым, чтобы использовать глобальное значение.</p></div>
+        <div class="field"><label for="targetTimeout" data-i18n="timeoutLabel">Тайм-аут, сек.</label><input id="targetTimeout" type="number" min="1" max="60" step=".5" placeholder="Общий тайм-аут" data-i18n-placeholder="globalTimeoutPlaceholder"></div>
+        <div class="field"><label for="targetSlow" data-i18n="slowThresholdLabel">Порог «медленно», мс</label><input id="targetSlow" type="number" min="100" max="60000" placeholder="Общий порог" data-i18n-placeholder="globalThresholdPlaceholder"></div>
+        <div class="field"><label for="targetAlertMinutes" data-i18n="alertAfterLabel">Уведомлять после, мин.</label><input id="targetAlertMinutes" type="number" min="1" max="1440" placeholder="Общий порог"><p class="field-hint" data-i18n="outageThresholdHint">Индивидуальный порог недоступности для этого сервиса; пусто — общий параметр.</p></div>
+        <div class="form-error" id="targetSettingsError" role="alert"></div>
+        <div class="form-actions"><button type="button" class="cancel-button" onclick="closeTargetSettings()" data-i18n="cancel">Отмена</button><button type="submit" data-i18n="save">Сохранить</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="dialog narrow">
+      <div class="dialog-header"><div><h2 id="confirmTitle" data-i18n="deleteServiceTitle">Удалить сервис?</h2><p class="dialog-intro" id="confirmText" data-i18n="deleteServiceText">Сервис и история проверок будут удалены без возможности восстановления.</p></div><button type="button" class="close-button" aria-label="Закрыть" data-i18n-aria="closeAria" onclick="closeConfirm()">×</button></div>
+      <div class="form-actions"><button type="button" class="cancel-button" onclick="closeConfirm()" data-i18n="cancel">Отмена</button><button type="button" id="confirmDeleteButton" data-i18n="delete">Удалить</button></div>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+
+  <script>
+    let selectedId = null;
+    let customizationMode = false;
+    let dashboardBackground = '#191919';
+    let lastHistorySignature = '';
+    let summaryBusy = false;
+    let historyRequestToken = 0;
+    let currentFilter = 'all';
+    let connectionErrorShown = false;
+    let confirmCallback = null;
+    const $ = id => document.getElementById(id);
+    const LANG_STORAGE_KEY = 'servicewatch.language';
+    const DASHBOARD_STORAGE_KEY = 'servicewatch.dashboardLayout';
+    const SERVICE_ORDER_STORAGE_KEY = 'servicewatch.serviceOrder';
+    const SERVICE_SORT_STORAGE_KEY = 'servicewatch.serviceSort';
+    const DASHBOARD_BG_STORAGE_KEY = 'servicewatch.dashboardBackground';
+    const DEFAULT_DASHBOARD_BG = '#191919';
+    const LANGUAGE_LOCALES = { en: 'en-US', ru: 'ru-RU', uk: 'uk-UA' };
+    const translations = {
+      ru: {
+        metricSummaryAria:'Сводка мониторинга',chartAria:'График времени отклика',actionsAria:'Действия',brandCaption:'Мониторинг инфраструктуры',eyebrow:'ПАНЕЛЬ МОНИТОРИНГА',mainTitle:'Обзор системы',intro:'Состояние ваших сайтов, API и DNS в одном месте. Проверки выполняются автоматически по заданному интервалу.',
+        settingsButton:'Настройки',addServiceButton:'Добавить сервис',customizeButton:'Настроить интерфейс',finishCustomizeButton:'Готово',customizationHint:'Перемещайте панели мышью; размер меняйте за уголок справа снизу.',backgroundLabel:'Цвет фона',resetLayoutButton:'Сбросить расположение',
+        metricTotal:'Всего сервисов',metricTotalNote:'Добавлено в мониторинг',metricUp:'Работают нормально',metricUpNote:'Последняя проверка успешна',metricIssues:'Требуют внимания',metricIssuesNote:'Недоступные или медленные',metricAvg:'Средний отклик',metricAvgNote:'За последние 24 часа',
+        servicesTitle:'Мониторируемые сервисы',servicesDescription:'Выберите строку, чтобы посмотреть историю и диагностику',searchPlaceholder:'Найти сервис…',searchAria:'Поиск по сервисам',typeFilterAria:'Фильтр по типу',sortAria:'Сортировка сервисов',filterAll:'Все',filterUrl:'URL',filterDns:'DNS',filterApi:'API',
+        sortManual:'Пользовательский порядок',sortName:'Название: А–Я',sortStatus:'По состоянию',sortResponse:'По времени отклика',thService:'СЕРВИС',thStatus:'СОСТОЯНИЕ',thResponse:'ОТКЛИК',thSsl:'SSL',historyTitle:'История проверок',historyHint:'Выберите сервис в списке слева',historyLast:'ПОСЛЕДНИЕ ПРОВЕРКИ',historyStatusResponse:'СТАТУС · ОТКЛИК',diagnosticsTitle:'Диагностика соединения',diagnosticsSubtitle:'Подробности проверки',autoCheckEvery:'Автопроверка каждые',seconds:'сек.',localData:'Данные хранятся локально',
+        addTitle:'Добавить сервис',addIntro:'Укажите адрес и параметры контроля доступности',closeAria:'Закрыть',serviceNameLabel:'Название сервиса',serviceNamePlaceholder:'Например, Главный сайт',checkTypeLabel:'Тип проверки',typeWebsite:'Веб-сайт (URL)',typeDns:'DNS-сервер',typeApi:'API с Bearer-ключом',websiteAddressLabel:'Адрес сайта',websiteAddressHint:'Полный адрес сайта с http:// или https://',apiKeyLabel:'API Key',apiKeyPlaceholder:'Вставьте секретный ключ',showKey:'Показать ключ',apiKeyHint:'Ключ будет передан в заголовке Authorization и сохранён локально.',dnsQueryLabel:'Домен для DNS-запроса',dnsQueryHint:'Проверяем, может ли указанный DNS-сервер разрешить это доменное имя.',dnsModeLabel:'Режим DNS',dnsUdp:'Обычный DNS · UDP/53',dnsDoh:'DNS-over-HTTPS · DoH',dnsDohHint:'Для DoH укажите HTTPS-адрес резолвера вместо IP-адреса.',intervalLabel:'Интервал проверок, сек.',globalIntervalPlaceholder:'Общий интервал',globalIntervalHint:'Пусто — использовать общий интервал.',alertAfterLabel:'Уведомлять после, мин.',outageThresholdHint:'Порог длительного сбоя.',cancel:'Отмена',
+        settingsTitle:'Настройки мониторинга',settingsIntro:'Общие параметры и уведомления Telegram',checkFrequencyHint:'Как часто проверять каждый сервис.',timeoutLabel:'Тайм-аут, сек.',timeoutHint:'Максимальное ожидание ответа.',slowThresholdLabel:'Порог «медленно», мс',slowThresholdHint:'Ответ дольше этого значения — SLOW.',concurrencyLabel:'Одновременные проверки',concurrencyHint:'Число параллельных запросов.',alertAfterFailureLabel:'Уведомлять после сбоя, мин.',alertAfterFailureHint:'Одно уведомление отправляется после непрерывной недоступности в течение заданного времени.',telegramNote:'Параметры ниже нужны только для Telegram. Для обычного мониторинга заполнять их не требуется.',telegramTokenLabel:'Telegram Bot Token',telegramTokenPlaceholder:'Токен от @BotFather',telegramTokenHint:'Оставьте поле пустым, чтобы не менять сохранённый токен.',telegramRecipientsLabel:'Получатели Telegram',telegramRecipientsHint:'Укажите один или несколько @username через запятую. Каждый получатель должен открыть бота и нажать Start (/start).',telegramNotificationsLabel:'Уведомления Telegram',disabled:'Выключены',enabled:'Включены',notifyRecoveryLabel:'Сообщать о восстановлении',yes:'Да',no:'Нет',telegramLinkHelp:'Для подключения укажите токен и @username, сохраните настройки, затем откройте бота и отправьте /start.',saveSettings:'Сохранить настройки',
+        targetSettingsTitle:'Настройки сервиса',targetSettingsIntro:'Индивидуальные параметры имеют приоритет над общими.',globalTimeoutPlaceholder:'Общий тайм-аут',globalThresholdPlaceholder:'Общий порог',save:'Сохранить',deleteServiceTitle:'Удалить сервис?',deleteServiceText:'Сервис и история проверок будут удалены без возможности восстановления.',delete:'Удалить',
+        connected:'На связи',connecting:'Подключение…',offline:'Нет соединения',pause:'ПАУЗА',working:'РАБОТАЕТ',unavailable:'НЕДОСТУПЕН',slow:'МЕДЛЕННО',waiting:'ОЖИДАНИЕ',unknown:'НЕИЗВЕСТНО',
+        emptyTitle:'Сервисы ещё не добавлены',emptyText:'Добавьте сайт, API или DNS-сервер, чтобы начать мониторинг.',notFoundTitle:'Ничего не найдено',notFoundText:'Измените поисковый запрос или выберите другой тип сервиса.',
+        menuCheck:'Проверить сейчас',menuPause:'Приостановить',menuResume:'Возобновить',menuSettings:'Настройки сервиса',menuDelete:'Удалить',dragService:'Перетащить сервис',actionCheck:'Проверить сейчас',actionPause:'Приостановить',actionResume:'Возобновить',actionSettings:'Настройки сервиса',actionDelete:'Удалить сервис',
+        historyLoading:'Загружаем результаты проверок…',chartNoData:'Нет данных для графика',historyDynamicHint:'Динамика времени ответа по результатам проверок',historyWait:'Ожидаем первую проверку этого сервиса',historyCount:'записей',historyNone:'Проверок пока нет. Результаты появятся после ближайшего запуска мониторинга.',
+        diagnosticsWaitTitle:'Ожидание результата',diagnosticsWaitText:'После проверки здесь появятся этапы соединения: DNS, IP, TCP, TLS и HTTP. Причина сбоя будет указана рядом с неудачным этапом.',diagnosticsSelectText:'Выберите сервис, чтобы увидеть этапы соединения и причину возможной ошибки',
+        toastAdded:'Сервис добавлен. Мониторинг начнётся автоматически.',toastSettingsSaved:'Настройки сохранены.',toastServiceDeleted:'Сервис и его история удалены.',toastResumed:'Мониторинг сервиса возобновлён.',toastPaused:'Мониторинг сервиса приостановлен.',toastChecked:'Проверка завершена. Результат добавлен в историю.',
+        errorFill:'Заполните название и адрес сервиса.',errorHistory:'Не удалось загрузить историю',errorOpenSettings:'Не удалось открыть настройки:',confirmDeletePrefix:'«',confirmDeleteSuffix:'» и вся его история проверок будут удалены. Это действие нельзя отменить.',
+        addressDohLabel:'HTTPS URL DNS-over-HTTPS резолвера',addressDnsLabel:'IP-адрес DNS-сервера',addressSiteLabel:'Адрес сайта / API',addressDohHint:'Укажите HTTPS-адрес DoH-резолвера, например https://dns.google/resolve.',addressDnsHint:'Для обычного DNS укажите IP-адрес сервера, например 8.8.8.8.',addressSiteHint:'Введите полный адрес, начинающийся с http:// или https://.',
+        tgLinked:'Получатель Telegram уже привязан. Бот может отправлять ему уведомления.',tgNotLinked:'Пока нет привязанных получателей. Сохраните токен и @username, затем каждый получатель должен открыть бота и отправить /start.',tokenSavedPlaceholder:'Токен сохранён · введите новый для замены',tokenNewPlaceholder:'Токен от @BotFather',
+        serviceHistoryPrefix:'История:',unknownService:'Сервис',
+        serviceDragAria:'Изменить порядок сервиса',unknownError:'Неизвестная ошибка',connectionError:'Не удалось связаться с локальным сервером. Проверьте, что ServiceWatch запущен.',invalidResponseError:'Сервер вернул некорректный ответ. Попробуйте перезапустить ServiceWatch.',connectionErrorPrefix:'Ошибка соединения: ',requestErrorPrefix:'Ошибка запроса',validationField:'Поле',invalidValue:'некорректное значение',targetSettingsSaved:'Параметры сервиса сохранены.',checkFailedPrefix:'Проверка не выполнена: '
+      },
+      en: {
+        metricSummaryAria:'Monitoring summary',chartAria:'Response time chart',actionsAria:'Actions',brandCaption:'Infrastructure monitoring',eyebrow:'MONITORING DASHBOARD',mainTitle:'System overview',intro:'Monitor the status of your websites, APIs and DNS services in one place. Checks run automatically at the configured interval.',
+        settingsButton:'Settings',addServiceButton:'Add service',customizeButton:'Customize interface',finishCustomizeButton:'Done',customizationHint:'Drag panels to rearrange; use the bottom-right corner to resize.',backgroundLabel:'Background color',resetLayoutButton:'Reset layout',
+        metricTotal:'Total services',metricTotalNote:'Added to monitoring',metricUp:'Healthy',metricUpNote:'Last check succeeded',metricIssues:'Need attention',metricIssuesNote:'Unavailable or slow',metricAvg:'Average response',metricAvgNote:'Over the last 24 hours',
+        servicesTitle:'Monitored services',servicesDescription:'Select a row to view its history and diagnostics',searchPlaceholder:'Search services…',searchAria:'Search services',typeFilterAria:'Filter by type',sortAria:'Sort services',filterAll:'All',filterUrl:'URL',filterDns:'DNS',filterApi:'API',
+        sortManual:'Custom order',sortName:'Name: A–Z',sortStatus:'By status',sortResponse:'By response time',thService:'SERVICE',thStatus:'STATUS',thResponse:'RESPONSE',thSsl:'SSL',historyTitle:'Check history',historyHint:'Select a service from the list',historyLast:'RECENT CHECKS',historyStatusResponse:'STATUS · RESPONSE',diagnosticsTitle:'Connection diagnostics',diagnosticsSubtitle:'Check details',autoCheckEvery:'Automatic check every',seconds:'sec.',localData:'Data is stored locally',
+        addTitle:'Add service',addIntro:'Enter the address and availability check settings',closeAria:'Close',serviceNameLabel:'Service name',serviceNamePlaceholder:'For example, Main website',checkTypeLabel:'Check type',typeWebsite:'Website (URL)',typeDns:'DNS server',typeApi:'API with Bearer key',websiteAddressLabel:'Website address',websiteAddressHint:'Full website address starting with http:// or https://',apiKeyLabel:'API key',apiKeyPlaceholder:'Paste the secret key',showKey:'Show key',apiKeyHint:'The key is sent in the Authorization header and stored locally.',dnsQueryLabel:'Domain for DNS lookup',dnsQueryHint:'Checks whether the selected DNS server can resolve this domain name.',dnsModeLabel:'DNS mode',dnsUdp:'Standard DNS · UDP/53',dnsDoh:'DNS-over-HTTPS · DoH',dnsDohHint:'For DoH, enter the resolver HTTPS address instead of an IP address.',intervalLabel:'Check interval, sec.',globalIntervalPlaceholder:'Global interval',globalIntervalHint:'Leave blank to use the global interval.',alertAfterLabel:'Notify after, min.',outageThresholdHint:'Continuous outage threshold.',cancel:'Cancel',
+        settingsTitle:'Monitoring settings',settingsIntro:'General options and Telegram notifications',checkFrequencyHint:'How often each service is checked.',timeoutLabel:'Timeout, sec.',timeoutHint:'Maximum time to wait for a response.',slowThresholdLabel:'Slow threshold, ms',slowThresholdHint:'Responses taking longer than this are marked SLOW.',concurrencyLabel:'Concurrent checks',concurrencyHint:'Number of parallel requests.',alertAfterFailureLabel:'Notify after outage, min.',alertAfterFailureHint:'One notification is sent after the service has remained unavailable for this amount of time.',telegramNote:'The options below are only needed for Telegram. They are not required for regular monitoring.',telegramTokenLabel:'Telegram bot token',telegramTokenPlaceholder:'Token from @BotFather',telegramTokenHint:'Leave blank to keep the saved token unchanged.',telegramRecipientsLabel:'Telegram recipients',telegramRecipientsHint:'Enter one or more @usernames separated by commas. Each recipient must open the bot and press Start (/start).',telegramNotificationsLabel:'Telegram notifications',disabled:'Disabled',enabled:'Enabled',notifyRecoveryLabel:'Notify when service recovers',yes:'Yes',no:'No',telegramLinkHelp:'Enter the token and @username, save the settings, then open the bot and send /start.',saveSettings:'Save settings',
+        targetSettingsTitle:'Service settings',targetSettingsIntro:'Service-specific values override the global settings.',globalTimeoutPlaceholder:'Global timeout',globalThresholdPlaceholder:'Global threshold',save:'Save',deleteServiceTitle:'Delete service?',deleteServiceText:'The service and its check history will be permanently deleted.',delete:'Delete',
+        connected:'Connected',connecting:'Connecting…',offline:'Offline',pause:'PAUSED',working:'UP',unavailable:'DOWN',slow:'SLOW',waiting:'PENDING',unknown:'UNKNOWN',
+        emptyTitle:'No services yet',emptyText:'Add a website, API or DNS server to start monitoring.',notFoundTitle:'No results found',notFoundText:'Change the search query or choose another service type.',
+        menuCheck:'Check now',menuPause:'Pause monitoring',menuResume:'Resume monitoring',menuSettings:'Service settings',menuDelete:'Delete',dragService:'Drag service',actionCheck:'Check now',actionPause:'Pause monitoring',actionResume:'Resume monitoring',actionSettings:'Service settings',actionDelete:'Delete service',
+        historyLoading:'Loading check results…',chartNoData:'No chart data',historyDynamicHint:'Response-time trends based on check results',historyWait:'Waiting for the first check of this service',historyCount:'records',historyNone:'No checks yet. Results will appear after the next monitoring cycle.',
+        diagnosticsWaitTitle:'Waiting for results',diagnosticsWaitText:'After a check, connection stages appear here: DNS, IP, TCP, TLS and HTTP. Any failure reason is shown next to the failed stage.',diagnosticsSelectText:'Select a service to view connection stages and possible failure details',
+        toastAdded:'Service added. Monitoring will start automatically.',toastSettingsSaved:'Settings saved.',toastServiceDeleted:'The service and its history have been deleted.',toastResumed:'Service monitoring resumed.',toastPaused:'Service monitoring paused.',toastChecked:'Check complete. The result was added to history.',
+        errorFill:'Enter a service name and address.',errorHistory:'Could not load history',errorOpenSettings:'Could not open settings:',confirmDeletePrefix:'“',confirmDeleteSuffix:'” and its entire check history will be deleted. This cannot be undone.',
+        addressDohLabel:'DNS-over-HTTPS resolver URL',addressDnsLabel:'DNS server IP address',addressSiteLabel:'Website / API address',addressDohHint:'Enter a DoH resolver HTTPS address, for example https://dns.google/resolve.',addressDnsHint:'For standard DNS, enter the server IP address, for example 8.8.8.8.',addressSiteHint:'Enter the full address starting with http:// or https://.',
+        tgLinked:'A Telegram recipient is already linked. The bot can send notifications to this recipient.',tgNotLinked:'No recipients are linked yet. Save the token and @username, then each recipient must open the bot and send /start.',tokenSavedPlaceholder:'Token saved · enter a new one to replace it',tokenNewPlaceholder:'Token from @BotFather',
+        serviceHistoryPrefix:'History:',unknownService:'Service',serviceDragAria:'Reorder service',unknownError:'Unknown error',connectionError:'Could not connect to the local server. Make sure ServiceWatch is running.',invalidResponseError:'The server returned an invalid response. Try restarting ServiceWatch.',connectionErrorPrefix:'Connection error: ',requestErrorPrefix:'Request error',validationField:'Field',invalidValue:'invalid value',targetSettingsSaved:'Service settings saved.',checkFailedPrefix:'Check failed: '
+      },
+      uk: {
+        metricSummaryAria:'Зведення моніторингу',chartAria:'Графік часу відгуку',actionsAria:'Дії',brandCaption:'Моніторинг інфраструктури',eyebrow:'ПАНЕЛЬ МОНІТОРИНГУ',mainTitle:'Огляд системи',intro:'Стан ваших сайтів, API та DNS в одному місці. Перевірки виконуються автоматично із заданим інтервалом.',
+        settingsButton:'Налаштування',addServiceButton:'Додати сервіс',customizeButton:'Налаштувати інтерфейс',finishCustomizeButton:'Готово',customizationHint:'Перетягуйте панелі мишкою; змінюйте розмір за куток праворуч унизу.',backgroundLabel:'Колір фону',resetLayoutButton:'Скинути розташування',
+        metricTotal:'Усього сервісів',metricTotalNote:'Додано до моніторингу',metricUp:'Працюють нормально',metricUpNote:'Остання перевірка успішна',metricIssues:'Потребують уваги',metricIssuesNote:'Недоступні або повільні',metricAvg:'Середній відгук',metricAvgNote:'За останні 24 години',
+        servicesTitle:'Сервіси під моніторингом',servicesDescription:'Виберіть рядок, щоб переглянути історію та діагностику',searchPlaceholder:'Знайти сервіс…',searchAria:'Пошук сервісів',typeFilterAria:'Фільтр за типом',sortAria:'Сортування сервісів',filterAll:'Усі',filterUrl:'URL',filterDns:'DNS',filterApi:'API',
+        sortManual:'Власний порядок',sortName:'Назва: А–Я',sortStatus:'За станом',sortResponse:'За часом відгуку',thService:'СЕРВІС',thStatus:'СТАН',thResponse:'ВІДГУК',thSsl:'SSL',historyTitle:'Історія перевірок',historyHint:'Виберіть сервіс зі списку',historyLast:'ОСТАННІ ПЕРЕВІРКИ',historyStatusResponse:'СТАН · ВІДГУК',diagnosticsTitle:'Діагностика з’єднання',diagnosticsSubtitle:'Деталі перевірки',autoCheckEvery:'Автоперевірка кожні',seconds:'с.',localData:'Дані зберігаються локально',
+        addTitle:'Додати сервіс',addIntro:'Укажіть адресу та параметри контролю доступності',closeAria:'Закрити',serviceNameLabel:'Назва сервісу',serviceNamePlaceholder:'Наприклад, Головний сайт',checkTypeLabel:'Тип перевірки',typeWebsite:'Вебсайт (URL)',typeDns:'DNS-сервер',typeApi:'API з Bearer-ключем',websiteAddressLabel:'Адреса сайту',websiteAddressHint:'Повна адреса сайту з http:// або https://',apiKeyLabel:'API-ключ',apiKeyPlaceholder:'Вставте секретний ключ',showKey:'Показати ключ',apiKeyHint:'Ключ буде передано в заголовку Authorization і збережено локально.',dnsQueryLabel:'Домен для DNS-запиту',dnsQueryHint:'Перевіряємо, чи може вказаний DNS-сервер визначити це доменне ім’я.',dnsModeLabel:'Режим DNS',dnsUdp:'Звичайний DNS · UDP/53',dnsDoh:'DNS-over-HTTPS · DoH',dnsDohHint:'Для DoH вкажіть HTTPS-адресу резолвера замість IP-адреси.',intervalLabel:'Інтервал перевірок, с.',globalIntervalPlaceholder:'Загальний інтервал',globalIntervalHint:'Порожньо — використовувати загальний інтервал.',alertAfterLabel:'Сповіщати через, хв.',outageThresholdHint:'Поріг тривалого збою.',cancel:'Скасувати',
+        settingsTitle:'Налаштування моніторингу',settingsIntro:'Загальні параметри та сповіщення Telegram',checkFrequencyHint:'Як часто перевіряти кожен сервіс.',timeoutLabel:'Тайм-аут, с.',timeoutHint:'Максимальний час очікування відповіді.',slowThresholdLabel:'Поріг «повільно», мс',slowThresholdHint:'Відповідь довша за це значення позначається SLOW.',concurrencyLabel:'Одночасні перевірки',concurrencyHint:'Кількість паралельних запитів.',alertAfterFailureLabel:'Сповіщати після збою, хв.',alertAfterFailureHint:'Одне сповіщення надсилається після безперервної недоступності протягом заданого часу.',telegramNote:'Наведені нижче параметри потрібні лише для Telegram. Для звичайного моніторингу їх заповнювати не потрібно.',telegramTokenLabel:'Токен Telegram-бота',telegramTokenPlaceholder:'Токен від @BotFather',telegramTokenHint:'Залиште поле порожнім, щоб не змінювати збережений токен.',telegramRecipientsLabel:'Одержувачі Telegram',telegramRecipientsHint:'Укажіть один або кілька @username через кому. Кожен одержувач має відкрити бота й натиснути Start (/start).',telegramNotificationsLabel:'Сповіщення Telegram',disabled:'Вимкнено',enabled:'Увімкнено',notifyRecoveryLabel:'Повідомляти про відновлення',yes:'Так',no:'Ні',telegramLinkHelp:'Для підключення вкажіть токен і @username, збережіть налаштування, потім відкрийте бота й надішліть /start.',saveSettings:'Зберегти налаштування',
+        targetSettingsTitle:'Налаштування сервісу',targetSettingsIntro:'Індивідуальні параметри мають пріоритет над загальними.',globalTimeoutPlaceholder:'Загальний тайм-аут',globalThresholdPlaceholder:'Загальний поріг',save:'Зберегти',deleteServiceTitle:'Видалити сервіс?',deleteServiceText:'Сервіс та історію перевірок буде видалено без можливості відновлення.',delete:'Видалити',
+        connected:'На зв’язку',connecting:'Підключення…',offline:'Немає з’єднання',pause:'ПАУЗА',working:'ПРАЦЮЄ',unavailable:'НЕДОСТУПНИЙ',slow:'ПОВІЛЬНО',waiting:'ОЧІКУВАННЯ',unknown:'НЕВІДОМО',
+        emptyTitle:'Сервіси ще не додані',emptyText:'Додайте сайт, API або DNS-сервер, щоб почати моніторинг.',notFoundTitle:'Нічого не знайдено',notFoundText:'Змініть пошуковий запит або виберіть інший тип сервісу.',
+        menuCheck:'Перевірити зараз',menuPause:'Призупинити',menuResume:'Відновити',menuSettings:'Налаштування сервісу',menuDelete:'Видалити',dragService:'Перетягнути сервіс',actionCheck:'Перевірити зараз',actionPause:'Призупинити',actionResume:'Відновити',actionSettings:'Налаштування сервісу',actionDelete:'Видалити сервіс',
+        historyLoading:'Завантажуємо результати перевірок…',chartNoData:'Немає даних для графіка',historyDynamicHint:'Динаміка часу відповіді за результатами перевірок',historyWait:'Очікуємо на першу перевірку цього сервісу',historyCount:'записів',historyNone:'Перевірок ще немає. Результати з’являться після наступного запуску моніторингу.',
+        diagnosticsWaitTitle:'Очікування результату',diagnosticsWaitText:'Після перевірки тут з’являться етапи з’єднання: DNS, IP, TCP, TLS і HTTP. Причину збою буде вказано біля невдалого етапу.',diagnosticsSelectText:'Виберіть сервіс, щоб побачити етапи з’єднання та можливу причину помилки',
+        toastAdded:'Сервіс додано. Моніторинг почнеться автоматично.',toastSettingsSaved:'Налаштування збережено.',toastServiceDeleted:'Сервіс та його історію видалено.',toastResumed:'Моніторинг сервісу відновлено.',toastPaused:'Моніторинг сервісу призупинено.',toastChecked:'Перевірку завершено. Результат додано до історії.',
+        errorFill:'Введіть назву й адресу сервісу.',errorHistory:'Не вдалося завантажити історію',errorOpenSettings:'Не вдалося відкрити налаштування:',confirmDeletePrefix:'«',confirmDeleteSuffix:'» та всю історію перевірок буде видалено. Цю дію не можна скасувати.',
+        addressDohLabel:'HTTPS URL DNS-over-HTTPS резолвера',addressDnsLabel:'IP-адреса DNS-сервера',addressSiteLabel:'Адреса сайту / API',addressDohHint:'Укажіть HTTPS-адресу DoH-резолвера, наприклад https://dns.google/resolve.',addressDnsHint:'Для звичайного DNS укажіть IP-адресу сервера, наприклад 8.8.8.8.',addressSiteHint:'Введіть повну адресу, що починається з http:// або https://.',
+        tgLinked:'Одержувача Telegram уже прив’язано. Бот може надсилати йому сповіщення.',tgNotLinked:'Одержувачів ще не прив’язано. Збережіть токен і @username, потім кожен одержувач має відкрити бота й надіслати /start.',tokenSavedPlaceholder:'Токен збережено · введіть новий, щоб замінити',tokenNewPlaceholder:'Токен від @BotFather',
+        serviceHistoryPrefix:'Історія:',unknownService:'Сервіс',serviceDragAria:'Змінити порядок сервісу',unknownError:'Невідома помилка',connectionError:'Не вдалося зв’язатися з локальним сервером. Перевірте, чи запущено ServiceWatch.',invalidResponseError:'Сервер повернув некоректну відповідь. Спробуйте перезапустити ServiceWatch.',connectionErrorPrefix:'Помилка з’єднання: ',requestErrorPrefix:'Помилка запиту',validationField:'Поле',invalidValue:'некоректне значення',targetSettingsSaved:'Параметри сервісу збережено.',checkFailedPrefix:'Перевірку не виконано: '
+      }
+    };
+    let currentLanguage = localStorage.getItem(LANG_STORAGE_KEY) || 'ru';
+    if (!translations[currentLanguage]) currentLanguage = 'ru';
+    let uiPreferencesReady = false;
+    let savedDashboardLayout = null;
+    let uiPreferenceSaveQueue = Promise.resolve();
+    let serviceSortMode = localStorage.getItem(SERVICE_SORT_STORAGE_KEY) || 'manual';
+    let serviceOrder = [];
+    try { serviceOrder = JSON.parse(localStorage.getItem(SERVICE_ORDER_STORAGE_KEY) || '[]'); } catch { serviceOrder = []; }
+
+    function t(key) { return translations[currentLanguage]?.[key] ?? translations.ru[key] ?? key; }
+    function applyLanguage() {
+      const lang = currentLanguage;
+      document.documentElement.lang = lang === 'en' ? 'en-US' : lang === 'uk' ? 'uk-UA' : 'ru-RU';
+      document.title = lang === 'en' ? 'ServiceWatch — service monitoring' : lang === 'uk' ? 'ServiceWatch — моніторинг сервісів' : 'ServiceWatch — мониторинг сервисов';
+      document.querySelectorAll('[data-i18n]').forEach(node => { node.textContent = t(node.dataset.i18n); });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(node => { node.placeholder = t(node.dataset.i18nPlaceholder); });
+      document.querySelectorAll('[data-i18n-aria]').forEach(node => { node.setAttribute('aria-label', t(node.dataset.i18nAria)); });
+      $('languageSelect').value = lang;
+      if ($('customizeToggleLabel')) $('customizeToggleLabel').textContent = t(customizationMode ? 'finishCustomizeButton' : 'customizeButton');
+      if (!$('poll').classList.contains('online') && !$('poll').classList.contains('offline')) $('connectionText').textContent = t('connecting');
+      else if ($('poll').classList.contains('online')) setConnectionState('online', `${t('connected')} · ${formatTime(new Date())}`);
+      else setConnectionState('offline', t('offline'));
+      updateAddressHint();
+      if ($('tgToken').placeholder.includes('сохран') || $('tgToken').placeholder.includes('saved') || $('tgToken').placeholder.includes('збереж')) {
+        $('tgToken').placeholder = t('tokenSavedPlaceholder');
+      } else $('tgToken').placeholder = t('tokenNewPlaceholder');
+      if (lastSummaryTargets) renderTargets(lastSummaryTargets);
+      if (selectedId !== null) { renderDiagnostics(lastSummaryDiagnostics?.[selectedId] || []); lastHistorySignature = ''; loadHistory(selectedId); }
+      if (selectedId === null) resetHistory();
+    }
+    $('languageSelect').addEventListener('change', () => {
+      currentLanguage = $('languageSelect').value;
+      try { localStorage.setItem(LANG_STORAGE_KEY, currentLanguage); } catch {}
+      saveUIPreferences();
+      applyLanguage();
+    });
+
+    function formatTime(value = new Date()) {
+      return new Date(value).toLocaleTimeString(LANGUAGE_LOCALES[currentLanguage], {
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: currentLanguage === 'en'
+      });
+    }
+    function formatDate(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleString(LANGUAGE_LOCALES[currentLanguage], {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: currentLanguage === 'en'
+      });
+    }
+
+    function getDashboardLayoutSnapshot() {
+      return [...$('dashboardGrid').querySelectorAll('.dashboard-widget')].map((widget,index) => {
+        const defaultSpan = Math.max(1, Math.min(12, Number(widget.dataset.span) || 12));
+        const customSpan = Number(widget.style.getPropertyValue('--widget-span')) || defaultSpan;
+        const customHeight = Number.parseInt(widget.style.height, 10);
+        return { id: widget.dataset.widget, order:index, span:Math.max(2,Math.min(12,customSpan)), height:Number.isFinite(customHeight) && customHeight > 0 ? Math.max(120,Math.min(1800,customHeight)) : null };
+      });
+    }
+    function saveUIPreferences() {
+      if (!uiPreferencesReady) return;
+      const payload = {
+        language: currentLanguage,
+        dashboard_layout: getDashboardLayoutSnapshot(),
+        service_order: serviceOrder,
+        service_sort: serviceSortMode,
+        dashboard_background: dashboardBackground
+      };
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, currentLanguage);
+        localStorage.setItem(SERVICE_SORT_STORAGE_KEY, serviceSortMode);
+        localStorage.setItem(SERVICE_ORDER_STORAGE_KEY, JSON.stringify(serviceOrder));
+        localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(payload.dashboard_layout));
+        localStorage.setItem(DASHBOARD_BG_STORAGE_KEY, dashboardBackground);
+      } catch { /* SQLite preferences remain the persistent source of truth. */ }
+      uiPreferenceSaveQueue = uiPreferenceSaveQueue.catch(() => {}).then(() =>
+        api('/api/ui-preferences', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) })
+      ).catch(() => {});
+    }
+    function persistServiceOrder() {
+      try { localStorage.setItem(SERVICE_ORDER_STORAGE_KEY, JSON.stringify(serviceOrder)); } catch {}
+      saveUIPreferences();
+    }
+    function getOrderedTargets(targets) {
+      const rows = [...targets];
+      if (serviceSortMode === 'name') return rows.sort((a,b) => String(a.name || '').localeCompare(String(b.name || ''), LANGUAGE_LOCALES[currentLanguage], { sensitivity:'base' }));
+      if (serviceSortMode === 'status') {
+        const rank = { DOWN:0, SLOW:1, UNKNOWN:2, UP:3 };
+        return rows.sort((a,b) => (rank[a.status] ?? 2) - (rank[b.status] ?? 2) || String(a.name || '').localeCompare(String(b.name || ''), LANGUAGE_LOCALES[currentLanguage]));
+      }
+      if (serviceSortMode === 'response') return rows.sort((a,b) => (a.response_ms ?? Number.POSITIVE_INFINITY) - (b.response_ms ?? Number.POSITIVE_INFINITY));
+      const rank = new Map(serviceOrder.map((id,index) => [Number(id), index]));
+      return rows.sort((a,b) => (rank.get(Number(a.id)) ?? Number.MAX_SAFE_INTEGER) - (rank.get(Number(b.id)) ?? Number.MAX_SAFE_INTEGER) || Number(b.id)-Number(a.id));
+    }
+    function persistDashboardLayout() {
+      const layout = getDashboardLayoutSnapshot();
+      try { localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(layout)); } catch {}
+      saveUIPreferences();
+    }
+    function setDashboardBackground(color, shouldSave = true) {
+      const safe = /^#[0-9a-f]{6}$/i.test(String(color || '')) ? String(color) : DEFAULT_DASHBOARD_BG;
+      dashboardBackground = safe;
+      document.documentElement.style.setProperty('--bg', safe);
+      document.querySelector('.app-header').style.backgroundColor = `${safe}f2`;
+      if ($('dashboardBgColor')) $('dashboardBgColor').value = safe;
+      if (shouldSave && uiPreferencesReady) saveUIPreferences();
+      try { localStorage.setItem(DASHBOARD_BG_STORAGE_KEY, safe); } catch {}
+    }
+    function applyWidgetLayout(widget, item = {}) {
+      const defaultSpan = Math.max(1, Math.min(12, Number(widget.dataset.span) || 12));
+      const span = item.span !== undefined && item.span !== null && Number.isInteger(Number(item.span)) ? Math.max(2, Math.min(12, Number(item.span))) : defaultSpan;
+      widget.style.setProperty('--widget-span', span);
+      const height = Number(item.height);
+      if (Number.isFinite(height) && height >= 120) widget.style.height = `${Math.min(1800, height)}px`;
+      else widget.style.height = '';
+    }
+    function restoreDashboardLayout(savedLayout = null) {
+      let layout = Array.isArray(savedLayout) ? savedLayout : [];
+      if (!Array.isArray(savedLayout)) {
+        try { layout = JSON.parse(localStorage.getItem(DASHBOARD_STORAGE_KEY) || '[]'); } catch { layout=[]; }
+      }
+      const grid = $('dashboardGrid');
+      const widgets = [...grid.querySelectorAll('.dashboard-widget')];
+      const byId = new Map(widgets.map(widget => [widget.dataset.widget, widget]));
+      widgets.forEach(widget => applyWidgetLayout(widget, {}));
+      layout.filter(item => item && typeof item === 'object' && byId.has(item.id))
+        .sort((a,b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+        .forEach(item => { const widget = byId.get(item.id); if (widget) { applyWidgetLayout(widget, item); grid.appendChild(widget); } });
+    }
+    function setCustomizationMode(enabled) {
+      customizationMode = Boolean(enabled);
+      document.body.classList.toggle('customization-mode', customizationMode);
+      $('customizeToggle').setAttribute('aria-pressed', String(customizationMode));
+      $('customizeToggleLabel').textContent = t(customizationMode ? 'finishCustomizeButton' : 'customizeButton');
+      $('customizationToolbar').hidden = !customizationMode;
+      $('customizationToolbar').classList.toggle('open', customizationMode);
+      const grid = $('dashboardGrid');
+      grid.querySelectorAll('.widget-resize-handle').forEach(handle => handle.remove());
+      if (customizationMode) {
+        grid.querySelectorAll('.dashboard-widget').forEach(widget => {
+          const handle = document.createElement('span');
+          handle.className = 'widget-resize-handle';
+          handle.title = currentLanguage === 'en' ? 'Drag to resize this panel' : currentLanguage === 'uk' ? 'Перетягніть, щоб змінити розмір блоку' : 'Перетащите, чтобы изменить размер блока';
+          handle.setAttribute('aria-hidden', 'true');
+          widget.appendChild(handle);
+        });
+      }
+    }
+    function installDashboardControls(initialLayout = null) {
+      const grid = $('dashboardGrid');
+      restoreDashboardLayout(initialLayout);
+      const blockedDragTargets = 'button,input,select,textarea,a,summary,details,[contenteditable="true"],.service-drag,.widget-resize-handle';
+      let pendingDrag = null;
+      let resizeState = null;
+      function findDropTarget(x, y) {
+        return document.elementsFromPoint(x, y)
+          .map(element => element.closest?.('.dashboard-widget'))
+          .find(widget => widget && widget !== draggedWidget && grid.contains(widget)) || null;
+      }
+      function moveWidgetToPointer(widget, target, x, y) {
+        const rect = target.getBoundingClientRect();
+        const horizontalSplit = rect.width > rect.height * 1.35;
+        const insertBefore = horizontalSplit
+          ? x < rect.left + rect.width / 2
+          : y < rect.top + rect.height / 2;
+        const reference = insertBefore ? target : target.nextElementSibling;
+        if (reference !== widget) grid.insertBefore(widget, reference);
+        grid.querySelectorAll('.drop-before,.drop-after').forEach(node => node.classList.remove('drop-before','drop-after'));
+        target.classList.add(insertBefore ? 'drop-before' : 'drop-after');
+      }
+      $('customizeToggle').addEventListener('click', () => {
+        setCustomizationMode(!customizationMode);
+        if (!customizationMode) { persistDashboardLayout(); showToast(currentLanguage === 'en' ? 'Dashboard layout saved.' : currentLanguage === 'uk' ? 'Розташування панелей збережено.' : 'Расположение панелей сохранено.', 'success'); }
+      });
+      $('dashboardBgColor').addEventListener('input', event => setDashboardBackground(event.target.value));
+      $('resetLayoutButton').addEventListener('click', () => {
+        grid.querySelectorAll('.dashboard-widget').forEach(widget => applyWidgetLayout(widget, {}));
+        const defaults = [...grid.querySelectorAll('.dashboard-widget')].sort((a,b) => ['heading','metrics','services','history'].indexOf(a.dataset.widget) - ['heading','metrics','services','history'].indexOf(b.dataset.widget));
+        defaults.forEach(widget => grid.appendChild(widget));
+        setDashboardBackground(DEFAULT_DASHBOARD_BG, false);
+        persistDashboardLayout();
+        showToast(currentLanguage === 'en' ? 'Default layout restored.' : currentLanguage === 'uk' ? 'Типове розташування відновлено.' : 'Стандартное расположение восстановлено.', 'success');
+      });
+      grid.addEventListener('pointerdown', event => {
+        if (!customizationMode || event.button !== 0 || event.isPrimary === false) return;
+        const resizeHandle = event.target.closest('.widget-resize-handle');
+        if (resizeHandle) {
+          event.preventDefault();
+          event.stopPropagation();
+          const widget = resizeHandle.closest('.dashboard-widget');
+          resizeState = {
+            widget, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY,
+            startWidth:widget.getBoundingClientRect().width,
+            startHeight:widget.getBoundingClientRect().height,
+            startSpan:Number(widget.style.getPropertyValue('--widget-span')) || Number(widget.dataset.span) || 12
+          };
+          resizeHandle.setPointerCapture?.(event.pointerId);
+          return;
+        }
+        if (event.target.closest(blockedDragTargets)) return;
+        const widget = event.target.closest('.dashboard-widget');
+        if (!widget || !grid.contains(widget)) return;
+        pendingDrag = { widget, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY, active:false };
+      });
+      document.addEventListener('pointermove', event => {
+        if (resizeState && event.pointerId === resizeState.pointerId) {
+          event.preventDefault();
+          const state = resizeState;
+          const columnGap = Number.parseFloat(getComputedStyle(grid).columnGap) || 16;
+          const columnWidth = (grid.clientWidth - columnGap * 11) / 12;
+          const nextSpan = Math.max(2, Math.min(12, Math.round((state.startWidth + event.clientX - state.startX + columnGap) / (columnWidth + columnGap))));
+          const nextHeight = Math.max(130, Math.min(1800, Math.round(state.startHeight + event.clientY - state.startY)));
+          state.widget.style.setProperty('--widget-span', nextSpan);
+          state.widget.style.height = `${nextHeight}px`;
+          return;
+        }
+        if (!customizationMode || !pendingDrag || event.pointerId !== pendingDrag.pointerId) return;
+        if (!pendingDrag.active) {
+          if (Math.hypot(event.clientX - pendingDrag.startX, event.clientY - pendingDrag.startY) < 7) return;
+          pendingDrag.active = true;
+          draggedWidget = pendingDrag.widget;
+          draggedWidget.classList.add('dragging');
+          document.body.classList.add('dashboard-dragging');
+          window.getSelection?.()?.removeAllRanges();
+        }
+        event.preventDefault();
+        const target = findDropTarget(event.clientX, event.clientY);
+        if (target) moveWidgetToPointer(draggedWidget, target, event.clientX, event.clientY);
+      }, { passive:false });
+      const finishWidgetDrag = event => {
+        if (resizeState && event.pointerId === resizeState.pointerId) {
+          resizeState = null;
+          persistDashboardLayout();
+          return;
+        }
+        if (!pendingDrag || event.pointerId !== pendingDrag.pointerId) return;
+        const wasDragging = pendingDrag.active;
+        pendingDrag = null;
+        if (wasDragging && draggedWidget) {
+          draggedWidget.classList.remove('dragging');
+          grid.querySelectorAll('.drop-before,.drop-after').forEach(node => node.classList.remove('drop-before','drop-after'));
+          document.body.classList.remove('dashboard-dragging');
+          draggedWidget = null;
+          persistDashboardLayout();
+        }
+      };
+      document.addEventListener('pointerup', finishWidgetDrag);
+      document.addEventListener('pointercancel', finishWidgetDrag);
+      // Resize controls are recreated when customization mode is entered.
+    }
+
+    let draggedWidget = null;
+    let draggedServiceId = null;
+    function reorderServiceRows(draggedId, targetId, before = true) {
+      const ids = getOrderedTargets(lastSummaryTargets).map(item => Number(item.id));
+      const from = ids.indexOf(Number(draggedId));
+      let to = ids.indexOf(Number(targetId));
+      if (from < 0 || to < 0 || draggedId === targetId) return;
+      const [moved] = ids.splice(from,1);
+      to = ids.indexOf(Number(targetId));
+      if (!before) to += 1;
+      ids.splice(to,0,moved);
+      serviceOrder = ids; persistServiceOrder(); renderTargets(lastSummaryTargets);
+    }
+
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[char]));
+    }
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      const icon = type === 'success' ? '✓' : type === 'error' ? '!' : 'i';
+      toast.innerHTML = `<span class="toast-icon">${icon}</span><span>${esc(message)}</span>`;
+      $('toastRegion').appendChild(toast);
+      window.setTimeout(() => toast.remove(), 4800);
+    }
+    function setFormError(id, message = '') {
+      const root = $(id);
+      root.textContent = message;
+      root.classList.toggle('visible', Boolean(message));
+    }
+    function explainError(error) {
+      const message = String(error?.message || error || t('unknownError'));
+      if (message.startsWith('Не удалось связаться с локальным сервером.')) return t('connectionError');
+      if (message.startsWith('Сервер вернул некорректный ответ.')) return t('invalidResponseError');
+      return message.replace(/^Error:\s*/i, '').replace(/^TypeError:\s*/i, t('connectionErrorPrefix'));
+    }
+    async function api(url, options = {}) {
+      let response;
+      try {
+        response = await fetch(url, {
+          ...options,
+          headers: { ...(options.headers || {}), Accept: 'application/json' }
+        });
+      } catch (error) {
+        throw new Error(t('connectionError'));
+      }
+      const body = await response.text();
+      let data = {};
+      try { data = body ? JSON.parse(body) : {}; }
+      catch { throw new Error(t('invalidResponseError')); }
+      if (!response.ok) {
+        const detail = data.detail;
+        const message = Array.isArray(detail)
+          ? detail.map(item => `${(item.loc || []).slice(-1)[0] || t('validationField')}: ${item.msg || t('invalidValue')}`).join('; ')
+          : (detail || `${t('requestErrorPrefix')} (${response.status})`);
+        throw new Error(message);
+      }
+      return data;
+    }
+    function openModal() { setFormError('addError'); $('modal').classList.add('open'); $('name').focus(); }
+    function closeModal() { $('modal').classList.remove('open'); }
+    function openSettings() { setFormError('settingsError'); $('settingsModal').classList.add('open'); loadSettings(); }
+    function closeSettings() { $('settingsModal').classList.remove('open'); }
+    function closeTargetSettings() { $('targetSettingsModal').classList.remove('open'); }
+    function closeConfirm() { $('confirmModal').classList.remove('open'); confirmCallback = null; }
+    function askConfirm(title, message, callback) {
+      $('confirmTitle').textContent = title;
+      $('confirmText').textContent = message;
+      confirmCallback = callback;
+      $('confirmModal').classList.add('open');
+    }
+    $('confirmDeleteButton').addEventListener('click', async () => {
+      const callback = confirmCallback;
+      closeConfirm();
+      if (callback) await callback();
+    });
+    document.querySelectorAll('.modal').forEach(modal => modal.addEventListener('click', event => {
+      if (event.target !== modal || modal.id === 'confirmModal') return;
+      modal.classList.remove('open');
+    }));
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      document.querySelectorAll('.modal.open').forEach(modal => modal.classList.remove('open'));
+      confirmCallback = null;
+    });
+
+    const API_PROVIDER_CONFIG = {
+      grok: ['Grok (xAI)', 'https://api.x.ai/v1/models'],
+      openai: ['OpenAI', 'https://api.openai.com/v1/models'],
+      anthropic: ['Claude (Anthropic)', 'https://api.anthropic.com/v1/models'],
+      gemini: ['Google Gemini', 'https://generativelanguage.googleapis.com/v1beta/models'],
+      deepseek: ['DeepSeek', 'https://api.deepseek.com/models'],
+      groq: ['Groq', 'https://api.groq.com/openai/v1/models'],
+      mistral: ['Mistral', 'https://api.mistral.ai/v1/models'],
+      cohere: ['Cohere', 'https://api.cohere.com/v1/models'],
+      together: ['Together AI', 'https://api.together.xyz/v1/models'],
+      cerebras: ['Cerebras', 'https://api.cerebras.ai/v1/models'],
+      nvidia: ['NVIDIA NIM', 'https://integrate.api.nvidia.com/v1/models'],
+      moonshot: ['Moonshot AI (Kimi)', 'https://api.moonshot.ai/v1/models'],
+      qwen: ['Qwen (Alibaba)', 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models'],
+      openrouter: ['OpenRouter', 'https://openrouter.ai/api/v1/key'],
+      huggingface: ['Hugging Face', 'https://huggingface.co/api/whoami-v2'],
+      ollama: ['Ollama (локально)', 'http://localhost:11434/api/tags'],
+      custom: ['Свой OpenAI-compatible API', '']
+    };
+    function updateApiProvider() {
+      const provider = $('apiProvider').value;
+      const config = API_PROVIDER_CONFIG[provider] || API_PROVIDER_CONFIG.custom;
+      if (provider !== 'custom') $('url').value = config[1];
+      $('url').readOnly = provider !== 'custom';
+      const needsKey = !['ollama'].includes(provider);
+      $('apiKey').required = needsKey;
+      $('apiKeyWrap').hidden = !needsKey;
+      if (!needsKey) $('apiKey').value = '';
+      $('apiKeyWrap').querySelector('label[for="apiKey"]').textContent = 'API Key';
+    }
+    function updateAddressHint() {
+      const type = $('checkType').value;
+      const dns = type === 'dns';
+      const doh = dns && $('dnsHttps').value === '1';
+      $('apiProviderWrap').hidden = type !== 'api';
+      $('apiKeyWrap').hidden = type !== 'api';
+      if (type === 'api') updateApiProvider();
+      else $('url').readOnly = false;
+      $('dnsHttpsWrap').hidden = !dns;
+      $('dnsQueryWrap').hidden = !dns;
+      $('addressLabel').textContent = doh ? t('addressDohLabel') : dns ? t('addressDnsLabel') : t('addressSiteLabel');
+      $('url').placeholder = doh ? 'https://dns.google/resolve' : dns ? '8.8.8.8' : 'https://example.com';
+      $('addressHint').textContent = doh ? t('addressDohHint') : dns ? t('addressDnsHint') : t('addressSiteHint');
+    }
+    $('checkType').addEventListener('change', () => {
+      // A new check type needs fresh, type-specific values. Keep the manually
+      // entered service name and shared monitoring settings unchanged.
+      $('url').value = '';
+      $('apiKey').value = '';
+      $('apiKey').type = 'password';
+      $('showApiKey').checked = false;
+      $('dnsQuery').value = '';
+      $('dnsHttps').value = '0';
+      updateAddressHint();
+    });
+    $('apiProvider').addEventListener('change', updateApiProvider);
+    $('dnsHttps').addEventListener('change', updateAddressHint);
+    $('showApiKey').addEventListener('change', () => { $('apiKey').type = $('showApiKey').checked ? 'text' : 'password'; });
+    document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => {
+      currentFilter = button.dataset.filter;
+      document.querySelectorAll('.tab').forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
+      renderTargets(lastSummaryTargets);
+    }));
+    $('serviceSearch').addEventListener('input', () => renderTargets(lastSummaryTargets));
+    $('serviceSort').value = serviceSortMode;
+    $('serviceSort').addEventListener('change', () => {
+      serviceSortMode = $('serviceSort').value;
+      try { localStorage.setItem(SERVICE_SORT_STORAGE_KEY, serviceSortMode); } catch {}
+      saveUIPreferences();
+      renderTargets(lastSummaryTargets);
+    });
+    let lastSummaryTargets = [];
+    let lastSummaryDiagnostics = {};
+
+    function statusPill(status, enabled = true) {
+      if (!enabled) return `<span class="status UNKNOWN">${t('pause')}</span>`;
+      const labels = { UP: t('working'), DOWN: t('unavailable'), SLOW: t('slow'), UNKNOWN: t('waiting') };
+      const value = status || 'UNKNOWN';
+      return `<span class="status ${esc(value)}">${labels[value] || t('unknown')}</span>`;
+    }
+    function emptyRow(title, text) {
+      return `<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">◈</div><b>${esc(title)}</b><span>${esc(text)}</span></div></td></tr>`;
+    }
+    function renderTargets(targets) {
+      const search = $('serviceSearch').value.trim().toLocaleLowerCase(LANGUAGE_LOCALES[currentLanguage]);
+      const filtered = getOrderedTargets(targets).filter(target => {
+        const type = target.check_type || 'url';
+        const matchesType = currentFilter === 'all' || type === currentFilter;
+        const haystack = `${target.name || ''} ${target.url || ''} ${target.dns_query || ''}`.toLocaleLowerCase(LANGUAGE_LOCALES[currentLanguage]);
+        return matchesType && haystack.includes(search);
+      });
+      $('serviceSort').value = serviceSortMode;
+      const manual = serviceSortMode === 'manual';
+      $('targets').innerHTML = !targets.length
+        ? emptyRow(t('emptyTitle'), t('emptyText'))
+        : !filtered.length ? emptyRow(t('notFoundTitle'), t('notFoundText'))
+        : filtered.map(target => {
+          const type = (target.check_type || 'url').toUpperCase();
+          const address = target.check_type === 'dns'
+            ? `${target.dns_query || 'example.com'} · ${target.url}`
+            : target.url;
+          return `<tr class="service-row ${selectedId === target.id ? 'selected' : ''}" data-id="${target.id}" tabindex="0" aria-label="${esc(target.name)}">
+            <td><div class="service-title-line"><span class="service-drag" draggable="${manual}" title="${esc(t('dragService'))}" aria-label="${esc(t('serviceDragAria'))}">⠿</span><div class="service-title-wrap"><div class="service-name" title="${esc(target.name)}">${esc(target.name)}</div><div class="service-address" title="${esc(address)}">${type} · ${esc(address)}</div></div></div></td>
+            <td>${statusPill(target.status, target.enabled)}</td>
+            <td class="number-cell">${target.response_ms == null ? '—' : `${Math.round(target.response_ms)} ms`}</td>
+            <td class="number-cell">${target.ssl_days == null ? '—' : `${target.ssl_days} ${currentLanguage === 'en' ? 'days' : currentLanguage === 'uk' ? 'дн.' : 'дн.'}`}</td>
+            <td class="actions-cell"><div class="service-actions" role="group" aria-label="${esc(t('actionsAria'))}">
+              <button type="button" class="icon-button" data-action="check" data-id="${target.id}" title="${esc(t('actionCheck'))}" aria-label="${esc(t('actionCheck'))}">↻</button>
+              <button type="button" class="icon-button" data-action="toggle" data-id="${target.id}" title="${esc(target.enabled ? t('actionPause') : t('actionResume'))}" aria-label="${esc(target.enabled ? t('actionPause') : t('actionResume'))}">${target.enabled ? 'Ⅱ' : '▶'}</button>
+              <button type="button" class="icon-button" data-action="settings" data-id="${target.id}" title="${esc(t('actionSettings'))}" aria-label="${esc(t('actionSettings'))}">⚙</button>
+              <button type="button" class="icon-button" data-action="delete" data-id="${target.id}" title="${esc(t('actionDelete'))}" aria-label="${esc(t('actionDelete'))}">×</button>
+            </div></td>
+          </tr>`;
+        }).join('');
+    }
+    function setConnectionState(state, message) {
+      $('poll').classList.remove('online', 'offline');
+      if (state) $('poll').classList.add(state);
+      $('connectionText').textContent = message;
+    }
+    async function refreshSummary() {
+      if (summaryBusy) return;
+      summaryBusy = true;
+      try {
+        const data = await api('/api/summary');
+        lastSummaryTargets = data.targets || [];
+        const availableIds = new Set(lastSummaryTargets.map(target => Number(target.id)));
+        const savedIds = new Set(serviceOrder.map(Number));
+        const newlyAddedIds = lastSummaryTargets.map(target => Number(target.id)).filter(id => !savedIds.has(id)).sort((a,b) => b-a);
+        if (newlyAddedIds.length) { serviceOrder = [...newlyAddedIds, ...serviceOrder.filter(id => availableIds.has(Number(id)))]; persistServiceOrder(); }
+        else serviceOrder = serviceOrder.filter(id => availableIds.has(Number(id)));
+        lastSummaryDiagnostics = data.diagnostics || {};
+        $('total').textContent = data.total ?? lastSummaryTargets.length;
+        $('up').textContent = data.up ?? 0;
+        $('issues').textContent = (data.down || 0) + (data.slow || 0);
+        $('avg').textContent = data.avg_response_ms ? `${Math.round(data.avg_response_ms)} ms` : '—';
+        $('interval').textContent = data.interval ?? 15;
+        setConnectionState('online', `${t('connected')} · ${formatTime(new Date())}`);
+        renderTargets(lastSummaryTargets);
+        if (selectedId !== null) {
+          const selected = lastSummaryTargets.find(target => target.id === selectedId);
+          if (!selected) {
+            selectedId = null;
+            resetHistory();
+          } else {
+            $('chartTitle').textContent = `${t('serviceHistoryPrefix')} ${selected.name}`;
+            renderDiagnostics(data.diagnostics?.[selectedId] || []);
+          }
+        }
+        connectionErrorShown = false;
+      } catch (error) {
+        setConnectionState('offline', t('offline'));
+        if (!connectionErrorShown) {
+          showToast(explainError(error), 'error');
+          connectionErrorShown = true;
+        }
+      } finally {
+        summaryBusy = false;
+      }
+    }
+    $('targets').addEventListener('dragstart', event => {
+      const handle = event.target.closest('.service-drag');
+      if (!handle || serviceSortMode !== 'manual') { event.preventDefault(); return; }
+      const row = handle.closest('.service-row');
+      draggedServiceId = Number(row.dataset.id);
+      row.classList.add('service-dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(draggedServiceId));
+    });
+    $('targets').addEventListener('dragover', event => {
+      if (draggedServiceId === null) return;
+      const row = event.target.closest('.service-row');
+      if (!row || Number(row.dataset.id) === draggedServiceId) return;
+      event.preventDefault();
+      $('targets').querySelectorAll('.service-drop-target').forEach(node => node.classList.remove('service-drop-target'));
+      row.classList.add('service-drop-target');
+    });
+    $('targets').addEventListener('drop', event => {
+      if (draggedServiceId === null) return;
+      const row = event.target.closest('.service-row');
+      if (!row) return;
+      event.preventDefault();
+      const rect = row.getBoundingClientRect();
+      reorderServiceRows(draggedServiceId, Number(row.dataset.id), event.clientY < rect.top + rect.height/2);
+      draggedServiceId = null;
+    });
+    $('targets').addEventListener('dragend', () => {
+      draggedServiceId = null;
+      $('targets').querySelectorAll('.service-dragging,.service-drop-target').forEach(node => node.classList.remove('service-dragging','service-drop-target'));
+    });
+    $('targets').addEventListener('click', async event => {
+      const actionButton = event.target.closest('[data-action]');
+      if (actionButton) {
+        event.stopPropagation();
+        const id = Number(actionButton.dataset.id);
+        const action = actionButton.dataset.action;
+        if (action === 'check') await checkNow(id);
+        if (action === 'toggle') await toggleTarget(id);
+        if (action === 'settings') await openTargetSettings(id);
+        if (action === 'delete') {
+          const target = lastSummaryTargets.find(item => item.id === id);
+          askConfirm(t('deleteServiceTitle'), `${t('confirmDeletePrefix')}${target?.name || t('unknownService')}${t('confirmDeleteSuffix')}`, () => removeTarget(id));
+        }
+        return;
+      }
+      const row = event.target.closest('.service-row');
+      if (row && !event.target.closest('[data-action]') && !event.target.closest('.service-drag')) {
+        const id = Number(row.dataset.id);
+        const target = lastSummaryTargets.find(item => item.id === id);
+        selectService(id, target?.name || t('unknownService'));
+      }
+    });
+    $('targets').addEventListener('keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('.service-row')) {
+        event.preventDefault(); event.target.click();
+      }
+    });
+
+    function resetHistory() {
+      $('chartTitle').textContent = t('historyTitle');
+      $('hint').textContent = t('historyHint');
+      $('historyCount').textContent = '';
+      $('historyList').innerHTML = `<div class="diagnostic-placeholder">${esc(t('diagnosticsSelectText'))}</div>`;
+      renderDiagnostics([]);
+      drawChart([]);
+    }
+    async function selectService(id, name) {
+      selectedId = id;
+      lastHistorySignature = '';
+      historyRequestToken++;
+      $('chartTitle').textContent = `${t('serviceHistoryPrefix')} ${name}`;
+      $('hint').textContent = t('historyLoading');
+      document.querySelectorAll('.service-row').forEach(row => row.classList.toggle('selected', Number(row.dataset.id) === id));
+      renderDiagnostics(lastSummaryDiagnostics?.[id] || []);
+      await loadHistory(id);
+    }
+    function drawChart(rows) {
+      const canvas = $('chart');
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const width = Math.max(1, rect.width);
+      const height = Math.max(1, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const pad = { left: 49, right: 12, top: 14, bottom: 27 };
+      const plotWidth = Math.max(1, width - pad.left - pad.right);
+      const plotHeight = Math.max(1, height - pad.top - pad.bottom);
+      const values = rows.map(row => row.response_ms).filter(value => value !== null && value !== undefined);
+      ctx.font = '10px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#8f8f8f';
+      ctx.strokeStyle = '#363636';
+      if (!values.length) {
+        ctx.fillText(t('chartNoData'), pad.left + 5, height / 2);
+        return;
+      }
+      const max = Math.max(100, ...values) * 1.18;
+      for (let index = 0; index <= 4; index++) {
+        const y = pad.top + plotHeight * index / 4;
+        ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(width - pad.right, y); ctx.stroke();
+        ctx.fillText(`${Math.round(max * (1 - index / 4))} ms`, 1, y + 3);
+      }
+      const points = rows.map((row, index) => ({
+        x: pad.left + (rows.length <= 1 ? plotWidth / 2 : plotWidth * index / (rows.length - 1)),
+        y: row.response_ms == null ? null : pad.top + plotHeight * (1 - row.response_ms / max)
+      }));
+      ctx.beginPath();
+      let started = false;
+      points.forEach(point => {
+        if (point.y === null) { started = false; return; }
+        if (!started) { ctx.moveTo(point.x, point.y); started = true; }
+        else ctx.lineTo(point.x, point.y);
+      });
+      ctx.strokeStyle = '#82b4ff'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+      points.forEach(point => {
+        if (point.y === null) return;
+        ctx.beginPath(); ctx.arc(point.x, point.y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = '#82b4ff'; ctx.fill();
+      });
+    }
+    function renderDiagnostics(rows) {
+      const root = $('diagnostics');
+      if (!rows || !rows.length) {
+        root.innerHTML = `<div class="diagnostics-heading"><b>${esc(t('diagnosticsTitle'))}</b><span>${esc(t('diagnosticsWaitTitle'))}</span></div><div class="diagnostic-placeholder">${esc(t('diagnosticsWaitText'))}</div>`;
+        return;
+      }
+      root.innerHTML = `<div class="diagnostics-heading"><b>${esc(t('diagnosticsTitle'))}</b><span>${rows.length} · ${currentLanguage === 'en' ? 'last check' : currentLanguage === 'uk' ? 'остання перевірка' : 'последняя проверка'}</span></div><div class="diagnostic-grid">${rows.map(item => {
+        const state = item.ok === null ? '' : item.ok ? 'ok' : 'fail';
+        const marker = item.ok === null ? '—' : item.ok ? '✓' : '×';
+        return `<div class="diagnostic-item"><b class="${state}"><span>${marker}</span>${esc(item.name)}</b><small>${esc(item.detail)}</small></div>`;
+      }).join('')}</div>`;
+    }
+    async function loadHistory(id) {
+      const requestToken = ++historyRequestToken;
+      try {
+        const rows = await api(`/api/targets/${id}/history?limit=100`);
+        if (requestToken !== historyRequestToken || selectedId !== id) return;
+        const latest = rows.length ? rows[rows.length - 1] : null;
+        const signature = latest ? `${latest.id}|${latest.checked_at}|${rows.length}` : 'empty';
+        if (signature === lastHistorySignature) return;
+        lastHistorySignature = signature;
+        $('hint').textContent = rows.length ? t('historyDynamicHint') : t('historyWait');
+        $('historyCount').textContent = `${rows.length} ${t('historyCount')}`;
+        drawChart(rows);
+        $('historyList').innerHTML = rows.slice().reverse().slice(0, 20).map(row => `
+          <div class="history-row"><span class="history-date">${formatDate(row.checked_at)}</span><span class="history-status">${statusPill(row.status)}</span><span class="history-value">${row.response_ms == null ? '—' : `${Math.round(row.response_ms)} ms`}</span></div>
+        `).join('') || `<div class="diagnostic-placeholder">${esc(t('historyNone'))}</div>`;
+      } catch (error) {
+        if (requestToken !== historyRequestToken || selectedId !== id) return;
+        $('hint').textContent = t('errorHistory');
+        $('historyList').innerHTML = `<div class="diagnostic-placeholder">${esc(explainError(error))}</div>`;
+      }
+    }
+
+    $('form').addEventListener('submit', async event => {
+      event.preventDefault();
+      setFormError('addError');
+      const name = $('name').value.trim();
+      const url = $('url').value.trim();
+      if (!name || !url) { setFormError('addError', t('errorFill')); return; }
+      const submit = $('form').querySelector('[type="submit"]');
+      submit.disabled = true;
+      try {
+        await api('/api/targets', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name, url, check_type: $('checkType').value, api_key: $('apiKey').value, api_provider: $('apiProvider').value,
+            dns_https: $('dnsHttps').value === '1', dns_query: $('dnsQuery').value.trim(),
+            interval: $('targetCheckInterval').value ? Number($('targetCheckInterval').value) : null,
+            alert_after_minutes: $('targetAlertMinutes').value ? Number($('targetAlertMinutes').value) : null
+          })
+        });
+        $('form').reset(); $('apiKey').type = 'password'; $('apiKeyWrap').hidden = true; $('apiProviderWrap').hidden = true; $('url').readOnly = false;
+        $('dnsHttpsWrap').hidden = true; $('dnsQueryWrap').hidden = true; updateAddressHint(); closeModal();
+        showToast(t('toastAdded'), 'success');
+        await refreshSummary();
+      } catch (error) { setFormError('addError', explainError(error)); }
+      finally { submit.disabled = false; }
+    });
+    $('settingsForm').addEventListener('submit', async event => {
+      event.preventDefault(); setFormError('settingsError');
+      const submit = $('settingsForm').querySelector('[type="submit"]'); submit.disabled = true;
+      try {
+        await api('/api/settings', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            interval: Number($('setInterval').value), timeout: Number($('setTimeout').value),
+            slow_threshold_ms: Number($('setSlow').value), concurrency: Number($('setConcurrency').value),
+            alert_after_minutes: Number($('alertAfter').value), telegram_enabled: $('tgEnabled').value === '1',
+            telegram_bot_token: $('tgToken').value, telegram_usernames: $('tgUsernames').value,
+            telegram_username: '', telegram_chat_ids: '', notify_recovery: $('notifyRecovery').value === '1'
+          })
+        });
+        $('tgToken').value = ''; closeSettings(); showToast(t('toastSettingsSaved'), 'success'); await refreshSummary();
+      } catch (error) { setFormError('settingsError', explainError(error)); }
+      finally { submit.disabled = false; }
+    });
+    async function loadSettings() {
+      try {
+        const settings = await api('/api/settings');
+        $('setInterval').value = settings.interval;
+        $('setTimeout').value = settings.timeout;
+        $('setSlow').value = settings.slow_threshold_ms;
+        $('setConcurrency').value = settings.concurrency;
+        $('alertAfter').value = settings.alert_after_minutes;
+        $('tgUsernames').value = settings.telegram_usernames || settings.telegram_username || '';
+        $('tgEnabled').value = String(settings.telegram_enabled);
+        $('notifyRecovery').value = String(settings.notify_recovery);
+        $('tgToken').placeholder = settings.telegram_token_configured ? t('tokenSavedPlaceholder') : t('tokenNewPlaceholder');
+        $('tgLinkStatus').textContent = settings.telegram_chat_linked
+          ? t('tgLinked') : t('tgNotLinked');
+      } catch (error) { setFormError('settingsError', explainError(error)); }
+    }
+    async function removeTarget(id) {
+      try {
+        await api(`/api/targets/${id}`, { method: 'DELETE' });
+        if (selectedId === id) { selectedId = null; lastHistorySignature = ''; historyRequestToken++; resetHistory(); }
+        showToast(t('toastServiceDeleted'), 'success');
+        await refreshSummary();
+      } catch (error) { showToast(explainError(error), 'error'); }
+    }
+    async function openTargetSettings(id) {
+      setFormError('targetSettingsError');
+      try {
+        const target = await api(`/api/targets/${id}`);
+        $('targetSettingsId').value = target.id;
+        $('targetSettingsTitle').textContent = `${t('targetSettingsTitle')}: ${target.name}`;
+        $('targetInterval').value = target.interval ?? '';
+        $('targetTimeout').value = target.timeout ?? '';
+        $('targetSlow').value = target.slow_threshold_ms ?? '';
+        $('targetAlertMinutes').value = target.alert_after_minutes ?? '';
+        $('targetSettingsModal').classList.add('open');
+      } catch (error) { showToast(`${t('errorOpenSettings')} ${explainError(error)}`, 'error'); }
+    }
+    async function toggleTarget(id) {
+      try {
+        const result = await api(`/api/targets/${id}/toggle`, { method: 'POST' });
+        showToast(result.enabled ? t('toastResumed') : t('toastPaused'), 'success');
+        await refreshSummary();
+      } catch (error) { showToast(explainError(error), 'error'); }
+    }
+    $('targetSettingsForm').addEventListener('submit', async event => {
+      event.preventDefault(); setFormError('targetSettingsError');
+      const id = $('targetSettingsId').value;
+      const submit = $('targetSettingsForm').querySelector('[type="submit"]'); submit.disabled = true;
+      const body = {
+        interval: $('targetInterval').value === '' ? null : Number($('targetInterval').value),
+        timeout: $('targetTimeout').value === '' ? null : Number($('targetTimeout').value),
+        slow_threshold_ms: $('targetSlow').value === '' ? null : Number($('targetSlow').value),
+        alert_after_minutes: $('targetAlertMinutes').value === '' ? null : Number($('targetAlertMinutes').value)
+      };
+      try {
+        await api(`/api/targets/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        closeTargetSettings(); showToast(t('targetSettingsSaved'), 'success'); await refreshSummary();
+      } catch (error) { setFormError('targetSettingsError', explainError(error)); }
+      finally { submit.disabled = false; }
+    });
+    async function checkNow(id) {
+      try {
+        await api(`/api/targets/${id}/check`, { method: 'POST' });
+        lastHistorySignature = '';
+        showToast(t('toastChecked'), 'success');
+        await refreshSummary();
+        if (selectedId === id) await loadHistory(id);
+      } catch (error) { showToast(`${t('checkFailedPrefix')}${explainError(error)}`, 'error'); }
+    }
+
+    window.addEventListener('resize', () => {
+      if (selectedId !== null) { renderDiagnostics(lastSummaryDiagnostics?.[selectedId] || []); lastHistorySignature = ''; loadHistory(selectedId); }
+      else drawChart([]);
+    });
+    async function initializeInterface() {
+      let preferences = null;
+      $('languageSelect').disabled = true;
+      try {
+        preferences = await api('/api/ui-preferences');
+        if (['en','ru','uk'].includes(preferences.language)) currentLanguage = preferences.language;
+        if (['manual','name','status','response'].includes(preferences.service_sort)) serviceSortMode = preferences.service_sort;
+        if (Array.isArray(preferences.service_order)) serviceOrder = preferences.service_order;
+        savedDashboardLayout = Array.isArray(preferences.dashboard_layout) ? preferences.dashboard_layout : [];
+        dashboardBackground = /^#[0-9a-f]{6}$/i.test(preferences.dashboard_background || '') ? preferences.dashboard_background : DEFAULT_DASHBOARD_BG;
+      } catch {
+        try {
+          savedDashboardLayout = JSON.parse(localStorage.getItem(DASHBOARD_STORAGE_KEY) || '[]');
+          serviceOrder = JSON.parse(localStorage.getItem(SERVICE_ORDER_STORAGE_KEY) || '[]');
+          dashboardBackground = localStorage.getItem(DASHBOARD_BG_STORAGE_KEY) || DEFAULT_DASHBOARD_BG;
+        } catch { savedDashboardLayout = []; serviceOrder = []; }
+      }
+      uiPreferencesReady = true;
+      $('languageSelect').disabled = false;
+      $('serviceSort').value = serviceSortMode;
+      setDashboardBackground(dashboardBackground, false);
+      installDashboardControls(savedDashboardLayout);
+      applyLanguage();
+      updateAddressHint();
+      resetHistory();
+      refreshSummary();
+      window.setInterval(refreshSummary, 3000);
+      window.setInterval(() => { if (selectedId !== null) loadHistory(selectedId); }, 2000);
+    }
+    initializeInterface();
+  </script>
+</body>
+</html>
